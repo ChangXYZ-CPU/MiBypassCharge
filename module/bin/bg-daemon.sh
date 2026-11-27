@@ -188,9 +188,11 @@ next_interval() {
   fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
-    # 只有"还没到但快到了"才用快档。旁路中 _d<=0，必须走慢档，
-    # 否则 CHECK_INTERVAL=120 时旁路中仍每 12 秒醒一次，白费电。
-    if [ "$_d" -ge 0 ] 2>/dev/null && [ "$_d" -le 3 ] 2>/dev/null; then
+    # 快档窗口 = 阈值前 10 格电。窗口必须**明显大于**"睡一觉能涨的量"，
+    # 否则会整段跳过：CHECK_INTERVAL=120、约 2.5%/min 时一觉涨 5 格，
+    # 旧的 3 格窗口（77~80）被跨过去后快档一次都没生效，实测冲到 84 才停。
+    # 旁路中 _d<0，仍走慢档，不会白费电。
+    if [ "$_d" -ge 0 ] 2>/dev/null && [ "$_d" -le 10 ] 2>/dev/null; then
       IV=$_fast; return
     fi
   fi
