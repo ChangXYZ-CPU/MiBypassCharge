@@ -310,7 +310,16 @@ while true; do
   # 调试：存在 $DATA_DIR/.debug 时每轮记一行，用来回答"快档到底有没有生效"。
   # 临时排查用（bg-ctl debug on|off），正常使用不该留这个文件。
   if [ -f "$DATA_DIR/.debug" ]; then
-    echo "$(date '+%m-%d %H:%M:%S') L=$LEVEL ONCH=$ONCH d=${_D:--} IV=$IV WANT=$WANT BP=$BP thr=$THRESHOLD_ON ci=$CHECK_INTERVAL cur=$CUR" >> "$DATA_DIR/debug.log"
+    # 只在"看得见的变量"变化时记一行；连续 30 轮没变化再补一行心跳。
+    # 字段：插电标志(+/-) L电量 d离阈值差几格 i本轮睡眠秒数 w裁决 b旁路位
+    _dsig="$LEVEL|${_D:--}|$IV|$WANT|$BP|$ONCH"
+    _DBGN=$(( ${_DBGN:-0} + 1 ))
+    if [ "$_dsig" != "$_DBGSIG" ] || [ "$_DBGN" -ge 30 ]; then
+      _DBGSIG="$_dsig"
+      _DBGN=0
+      [ "$ONCH" = "1" ] && _o="+" || _o="-"
+      echo "$(date '+%m-%d %H:%M') ${_o}L$LEVEL d${_D:--} i$IV w$WANT b$BP" >> "$DATA_DIR/debug.log"
+    fi
   fi
   nap "$IV"
 done

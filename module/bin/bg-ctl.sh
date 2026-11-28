@@ -280,7 +280,11 @@ case "$cmd" in
     # 调试日志开关：开 = 守护每轮往 debug.log 记一行（L/ONCH/d/IV/WANT/BP）
     case "$2" in
       on)
-        : > "$DATA_DIR/.debug"; : > "$DATA_DIR/debug.log"
+        : > "$DATA_DIR/.debug"
+        {
+          echo "# MM-DD HH:MM 插电(+/-) L电量 d离阈值差几格 i本轮睡眠秒数 w裁决 b旁路位"
+          echo "# 只在变化时记录；连续 30 轮无变化补一行心跳；关闭用 bg-ctl debug off"
+        } > "$DATA_DIR/debug.log"
         echo "OK|debug on -> $DATA_DIR/debug.log" ;;
       off)
         rm -f "$DATA_DIR/.debug"
