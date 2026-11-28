@@ -172,6 +172,7 @@ do_off() {
 # 插上电后驱动自己就按它执行，守护不需要守着 —— 所以空闲时可以把间隔拉得很长。
 # 直接算进 IV，不要用 $(next_interval) —— 命令替换每轮 fork 一次，26ms 白花
 next_interval() {
+  _D=""                                                        # 调试用：本轮离阈值还差几格
   # CHECK_INTERVAL = 平时巡检秒数（界面直接填），5~120
   _p=$CHECK_INTERVAL
   [ "$_p" -ge 5 ] 2>/dev/null || _p=30
@@ -188,6 +189,7 @@ next_interval() {
   fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
+    _D=$_d                                                     # 给调试行用
     # 快档窗口 = 阈值前 10 格电。窗口必须**明显大于**"睡一觉能涨的量"，
     # 否则会整段跳过：CHECK_INTERVAL=120、约 2.5%/min 时一觉涨 5 格，
     # 旧的 3 格窗口（77~80）被跨过去后快档一次都没生效，实测冲到 84 才停。
@@ -305,5 +307,10 @@ while true; do
   fi
 
   next_interval
+  # 调试：存在 $DATA_DIR/.debug 时每轮记一行，用来回答"快档到底有没有生效"。
+  # 临时排查用（bg-ctl debug on|off），正常使用不该留这个文件。
+  if [ -f "$DATA_DIR/.debug" ]; then
+    echo "$(date '+%m-%d %H:%M:%S') L=$LEVEL ONCH=$ONCH d=${_D:--} IV=$IV WANT=$WANT BP=$BP thr=$THRESHOLD_ON ci=$CHECK_INTERVAL cur=$CUR" >> "$DATA_DIR/debug.log"
+  fi
   nap "$IV"
 done
