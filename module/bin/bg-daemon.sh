@@ -192,7 +192,10 @@ next_interval() {
   # 已在旁路中：停充位是驱动级自保持，状态基本不变，用两倍周期（120→240）省电。
   # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
   # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
-  if [ "$BP" = "1" ]; then IV=$((_p * 2)); return; fi
+  if [ "$BP" = "1" ]; then
+    if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); _D=$_d; fi
+    IV=$((_p * 2)); return
+  fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
     _D=$_d                                                     # 给调试行用
@@ -313,19 +316,18 @@ while true; do
   fi
 
   next_interval
-  # 调试：存在 $DATA_DIR/.debug 时每轮记一行，用来回答"快档到底有没有生效"。
-  # 临时排查用（bg-ctl debug on|off），正常使用不该留这个文件。
+  # 调试：存在 $DATA_DIR/.debug 时**每轮**记一行（临时排查用，正常不该留这个文件）。
+  # 不去重：之前按"变化才记"会把"醒了但值没变"的轮次吞掉，看不到真实节奏。
+  # i=本轮设定间隔（秒）；dt=距上一轮实际经过的墙钟秒数。
+  #   dt 明显大于 i → 系统 suspend 把 sleep 拉长了（sleep 走 CLOCK_MONOTONIC，不计 suspend）
+  #   dt ≈ i        → 守护确实是按设定节奏在醒
   if [ -f "$DATA_DIR/.debug" ]; then
-    # 只在"看得见的变量"变化时记一行；连续 30 轮没变化再补一行心跳。
-    # 字段：插电(+/-) L电量 d离阈值差几格 i本轮睡眠秒数 w裁决 b旁路位 c电流(µA)
-    _dsig="$LEVEL|${_D:--}|$IV|$WANT|$BP|$ONCH"
-    _DBGN=$(( ${_DBGN:-0} + 1 ))
-    if [ "$_dsig" != "$_DBGSIG" ] || [ "$_DBGN" -ge 30 ]; then
-      _DBGSIG="$_dsig"
-      _DBGN=0
-      [ "$ONCH" = "1" ] && _o="+" || _o="-"
-      echo "$(date '+%m-%d %H:%M') ${_o}L$LEVEL d${_D:--} i$IV w$WANT b$BP c$CUR" >> "$DATA_DIR/debug.log"
-    fi
+    _s=$(date '+%m-%d %H:%M:%S %s')
+    _now=${_s##* }
+    _dt=$(( _now - ${_DBG_T:-$_now} ))
+    _DBG_T=$_now
+    [ "$ONCH" = "1" ] && _o="+" || _o="-"
+    echo "${_s% *} ${_o}L$LEVEL d${_D:--} i$IV dt$_dt w$WANT b$BP c$CUR" >> "$DATA_DIR/debug.log"
   fi
   nap "$IV"
 done
