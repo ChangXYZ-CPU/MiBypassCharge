@@ -182,8 +182,10 @@ next_interval() {
   # 快档：临界/开机，最小 3 秒（保证精确停在阈值上）
   _fast=$(( _p / 10 ))
   [ "$_fast" -lt 3 ] && _fast=3
-  # 开机后头 30 轮用快节奏（约 90 秒）：PD 还没协商完，容易误判"没插电"
-  if [ "$BOOT_TICKS" -le 30 ]; then IV=$_fast; return; fi
+  # 开机后头 30 轮用中等节奏（_p/2，默认 60 秒）：PD 还没协商完，容易误判"没插电"。
+  # 原来是 _fast（12 秒）；实测息屏后 sleep 被拉长，12 秒在墙钟上常是 30~60 秒，
+  # 30 轮能拖十几分钟，没必要一直这么快。
+  if [ "$BOOT_TICKS" -le 30 ]; then IV=$(( _p / 2 )); return; fi
   # 没插电 / 功能关：两倍巡检周期（反正 watch 会在插拔时叫醒）
   if [ "$ENABLED" != "1" ] || [ "$ONCH" != "1" ]; then
     if [ "$MODE" = "force_on" ]; then IV=$_fast; else IV=$((_p * 2)); fi
