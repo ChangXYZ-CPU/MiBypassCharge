@@ -187,13 +187,17 @@ next_interval() {
     if [ "$MODE" = "force_on" ]; then IV=$_fast; else IV=$((_p * 2)); fi
     return
   fi
+  # 已在旁路中：停充位是驱动级自保持，状态基本不变，用两倍周期（120→240）省电。
+  # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
+  # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
+  if [ "$BP" = "1" ]; then IV=$((_p * 2)); return; fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
     _D=$_d                                                     # 给调试行用
     # 快档窗口 = 阈值前 10 格电。窗口必须**明显大于**"睡一觉能涨的量"，
     # 否则会整段跳过：CHECK_INTERVAL=120、约 2.5%/min 时一觉涨 5 格，
     # 旧的 3 格窗口（77~80）被跨过去后快档一次都没生效，实测冲到 84 才停。
-    # 旁路中 _d<0，仍走慢档，不会白费电。
+    # 旁路中已在上面 return，这里不会命中。
     if [ "$_d" -ge 0 ] 2>/dev/null && [ "$_d" -le 10 ] 2>/dev/null; then
       IV=$_fast; return
     fi
