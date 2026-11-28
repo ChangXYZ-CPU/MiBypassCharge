@@ -282,7 +282,7 @@ case "$cmd" in
       on)
         : > "$DATA_DIR/.debug"
         {
-          echo "# MM-DD HH:MM 插电(+/-) L电量 d离阈值差几格 i本轮睡眠秒数 w裁决 b旁路位"
+          echo "# MM-DD HH:MM 插电(+/-) L电量 d离阈值差几格 i本轮睡眠秒数 w裁决 b旁路位 c电流µA（负=充电 正=放电）"
           echo "# 只在变化时记录；连续 30 轮无变化补一行心跳；关闭用 bg-ctl debug off"
         } > "$DATA_DIR/debug.log"
         echo "OK|debug on -> $DATA_DIR/debug.log" ;;
