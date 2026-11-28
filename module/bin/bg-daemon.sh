@@ -78,7 +78,32 @@ trap 'exit 0' INT TERM
 trap 'if [ -n "$SLEEP_PID" ]; then kill "$SLEEP_PID" 2>/dev/null; fi' USR1
 
 nap() {
-  sleep "${1:-$IV}" &
+  _want=${1:-$IV}
+  [ "$_want" -ge 1 ] 2>/dev/null || _want=1
+  # BOOTTIME=1：用 /proc/uptime（BOOTTIME，含系统睡眠）当墙钟基准。
+  # 设备深睡时普通 sleep 只数"清醒时间"，设定的 240 秒在墙钟上可能是半小时；
+  # 分段睡 + 每段结束核对 uptime，墙钟到点（或设备因别的原因已经醒了）就立刻结束。
+  # 关闭（默认）时走原来的单次 sleep，行为与之前完全一致。
+  if [ "$BOOTTIME" = "1" ]; then
+    _step=$_want
+    [ "$_step" -gt 15 ] && _step=15
+    read -r _u0 _ < /proc/uptime 2>/dev/null
+    _u0=${_u0%%.*}
+    if [ -z "$_u0" ]; then
+      sleep "$_want" & SLEEP_PID=$!; wait "$SLEEP_PID" 2>/dev/null; SLEEP_PID=""
+      return
+    fi
+    while :; do
+      sleep "$_step" & SLEEP_PID=$!
+      wait "$SLEEP_PID" 2>/dev/null
+      _rc=$?
+      SLEEP_PID=""
+      [ "$_rc" -gt 128 ] && return                      # 被 watch / USR1 叫醒，立刻返回
+      read -r _u1 _ < /proc/uptime 2>/dev/null
+      [ $(( ${_u1%%.*} - _u0 )) -ge "$_want" ] && return
+    done
+  fi
+  sleep "$_want" &
   SLEEP_PID=$!
   wait "$SLEEP_PID" 2>/dev/null
   SLEEP_PID=""

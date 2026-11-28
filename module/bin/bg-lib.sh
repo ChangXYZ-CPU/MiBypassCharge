@@ -38,7 +38,8 @@ CHECK_INTERVAL=30
 WATCH=1
 BACKEND=smartchg
 SMART_MODE=3
-FALLBACK=1'
+FALLBACK=1
+BOOTTIME=0'
 
 [ -f "$CONF" ] || printf '%s\n' "$DEFAULT_CONF" > "$CONF"
 
@@ -54,6 +55,7 @@ load_conf() {
   [ -z "$BACKEND" ] && BACKEND=smartchg
   [ -z "$SMART_MODE" ] && SMART_MODE=3
   [ -z "$FALLBACK" ] && FALLBACK=1
+  [ -z "$BOOTTIME" ] && BOOTTIME=0
   # v1.7.2 迁移：废弃"手动充电"(force_off)，老配置归一到 auto。
   # 用户关掉旁路总开关就等价于手动充电，不需要单独模式；
   # 留着它会让"恢复自动"按钮永远回不去（老版本卡死的就是这个）。
@@ -81,6 +83,7 @@ save_conf() {
     echo "BACKEND=$BACKEND"
     echo "SMART_MODE=$SMART_MODE"
     echo "FALLBACK=$FALLBACK"
+    echo "BOOTTIME=$BOOTTIME"
   } > "$CONF"
 }
 

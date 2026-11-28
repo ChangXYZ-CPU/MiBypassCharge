@@ -191,7 +191,7 @@ case "$cmd" in
         set_key "$k" "$v"; load_conf; reconcile
         echo "OK"
         ;;
-      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK)
+      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME)
         set_key "$k" "$v"; load_conf
         echo "OK"
         ;;
@@ -281,7 +281,10 @@ case "$cmd" in
     case "$2" in
       on)
         : > "$DATA_DIR/.debug"
+        load_conf
         {
+          if [ "$BOOTTIME" = "1" ]; then _nm="uptime分段(墙钟含睡眠)"; else _nm="sleep单次(默认)"; fi
+          echo "# nap 模式：$_nm  BOOTTIME=$BOOTTIME"
           echo "# MM-DD HH:MM:SS 插电(+/-) L电量 d差几格 i设定间隔 dt实际经过秒 w裁决 b旁路位 c电流µA"
           echo "# 每轮一行；dt 明显大于 i 说明系统 suspend 在拉长 sleep；关闭用 bg-ctl debug off"
         } > "$DATA_DIR/debug.log"
