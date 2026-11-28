@@ -43,10 +43,12 @@ LAST_IDLE=""
 BOOT_TICKS=0
 SLEEP_PID=""
 
-# 连续多少个 tick 都在"明显充电"才认为驱动状态真丢了。
-# 80% 附近掉一格再补电是驱动的正常行为，不能一充就补写。
-# 注意按"间隔"算：旁路中现在是 30 秒一轮，30 tick 就是 15 分钟（太久了）。
-REASSERT_TICKS=${REASSERT_TICKS:-2}
+# 连续多少个 tick 都在"明显充电"才认为停充位真被抢回去了。
+# 原本是 2：80% 附近掉一格再补电属于驱动正常行为，不想一充就补写。
+# 但旁路中一轮现在是 2×CHECK_INTERVAL（120→240 秒），2 轮要等 8 分钟，
+# 历史实测被抢回时电流能到 11.5A，8 分钟白充太多，故改为 1 轮（最坏 4 分钟）。
+# 代价：偶发的一次补电也会触发一次重写——do_on 是幂等的，只是多写一次节点。
+REASSERT_TICKS=${REASSERT_TICKS:-1}
 
 VERIFY_ON_TRIES=${VERIFY_ON_TRIES:-8}      # 8×2s = 16s 等它停
 VERIFY_OFF_TRIES=${VERIFY_OFF_TRIES:-12}   # 12×2s = 24s 等它重新充
