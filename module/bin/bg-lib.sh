@@ -66,7 +66,10 @@ load_conf() {
     _mig=0
   fi
   # 老配置缺新字段时补写回去（否则界面读不到、升级后一直用默认值）
-  if ! grep -q '^WATCH=' "$CONF" 2>/dev/null || ! grep -q '^CHECK_INTERVAL=' "$CONF" 2>/dev/null || [ "$_mig" = "1" ]; then
+  # 缺键就补齐一次（否则 bg-ctl get 直接 cat 配置，看不到默认生效的项）。
+  # BOOTTIME 是 v1.8.4 新增，老配置里没有，靠这条把默认值落进文件。
+  if ! grep -q '^WATCH=' "$CONF" 2>/dev/null || ! grep -q '^CHECK_INTERVAL=' "$CONF" 2>/dev/null \
+     || ! grep -q '^BOOTTIME=' "$CONF" 2>/dev/null || [ "$_mig" = "1" ]; then
     save_conf
   fi
 }
