@@ -80,33 +80,27 @@ trap 'if [ -n "$SLEEP_PID" ]; then kill "$SLEEP_PID" 2>/dev/null; fi' USR1
 nap() {
   _want=${1:-$IV}
   [ "$_want" -ge 1 ] 2>/dev/null || _want=1
-  # BOOTTIME=1：用 /proc/uptime（BOOTTIME，含系统睡眠）当墙钟基准。
-  # 设备深睡时普通 sleep 只数"清醒时间"，设定的 240 秒在墙钟上可能是半小时；
-  # 分段睡 + 每段结束核对 uptime，墙钟到点（或设备因别的原因已经醒了）就立刻结束。
-  # 关闭（默认）时走原来的单次 sleep，行为与之前完全一致。
-  if [ "$BOOTTIME" = "1" ]; then
-    _step=$_want
-    [ "$_step" -gt 15 ] && _step=15
-    read -r _u0 _ < /proc/uptime 2>/dev/null
-    _u0=${_u0%%.*}
-    if [ -z "$_u0" ]; then
-      sleep "$_want" & SLEEP_PID=$!; wait "$SLEEP_PID" 2>/dev/null; SLEEP_PID=""
-      return
-    fi
-    while :; do
-      sleep "$_step" & SLEEP_PID=$!
-      wait "$SLEEP_PID" 2>/dev/null
-      _rc=$?
-      SLEEP_PID=""
-      [ "$_rc" -gt 128 ] && return                      # 被 watch / USR1 叫醒，立刻返回
-      read -r _u1 _ < /proc/uptime 2>/dev/null
-      [ $(( ${_u1%%.*} - _u0 )) -ge "$_want" ] && return
-    done
+  # 短睡（快档 6/12 秒）或 BOOTTIME=0：单次 sleep，与老版本一致。
+  if [ "$BOOTTIME" != "1" ] || [ "$_want" -le 15 ]; then
+    sleep "$_want" &
+    SLEEP_PID=$!
+    wait "$SLEEP_PID" 2>/dev/null
+    SLEEP_PID=""
+    return
   fi
-  sleep "$_want" &
-  SLEEP_PID=$!
-  wait "$SLEEP_PID" 2>/dev/null
-  SLEEP_PID=""
+  # BOOTTIME=1：sleep 只数"清醒时间"，深睡时 240 秒会变成半小时；
+  # 改成 15 秒一段，每段醒来用 /proc/uptime（含睡眠）核对墙钟，到点立刻结束。
+  read -r _u0 _ < /proc/uptime
+  _u0=${_u0%%.*}
+  while :; do
+    sleep 15 & SLEEP_PID=$!
+    wait "$SLEEP_PID" 2>/dev/null
+    _rc=$?
+    SLEEP_PID=""
+    [ "$_rc" -gt 128 ] && return                     # 被 watch / USR1 叫醒
+    read -r _u1 _ < /proc/uptime
+    [ $(( ${_u1%%.*} - _u0 )) -lt "$_want" ] || return
+  done
 }
 
 logi "=== daemon start $MODVER pid=$$ backend=$BACKEND mode=$MODE thr=$THRESHOLD_ON/$THRESHOLD_OFF poll=$POLL ==="
