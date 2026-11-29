@@ -43,10 +43,12 @@ LAST_IDLE=""
 BOOT_TICKS=0
 SLEEP_PID=""
 
-# 连续多少个 tick 都在"明显充电"才认为驱动状态真丢了。
-# 80% 附近掉一格再补电是驱动的正常行为，不能一充就补写。
-# 注意按"间隔"算：旁路中现在是 30 秒一轮，30 tick 就是 15 分钟（太久了）。
-REASSERT_TICKS=${REASSERT_TICKS:-2}
+# 连续多少个 tick 都在"明显充电"才认为停充位真被抢回去了。
+# 原本是 2：80% 附近掉一格再补电属于驱动正常行为，不想一充就补写。
+# 但旁路中一轮现在是 2×CHECK_INTERVAL（120→240 秒），2 轮要等 8 分钟，
+# 历史实测被抢回时电流能到 11.5A，8 分钟白充太多，故改为 1 轮（最坏 4 分钟）。
+# 代价：偶发的一次补电也会触发一次重写——do_on 是幂等的，只是多写一次节点。
+REASSERT_TICKS=${REASSERT_TICKS:-1}
 
 VERIFY_ON_TRIES=${VERIFY_ON_TRIES:-8}      # 8×2s = 16s 等它停
 VERIFY_OFF_TRIES=${VERIFY_OFF_TRIES:-12}   # 12×2s = 24s 等它重新充
@@ -76,10 +78,32 @@ trap 'exit 0' INT TERM
 trap 'if [ -n "$SLEEP_PID" ]; then kill "$SLEEP_PID" 2>/dev/null; fi' USR1
 
 nap() {
-  sleep "${1:-$IV}" &
-  SLEEP_PID=$!
-  wait "$SLEEP_PID" 2>/dev/null
-  SLEEP_PID=""
+  _want=${1:-$IV}
+  [ "$_want" -ge 1 ] 2>/dev/null || _want=1
+  # 短睡（快档 6/12 秒）或 BOOTTIME=0：单次 sleep，与老版本一致。
+  if [ "$BOOTTIME" != "1" ] || [ "$_want" -le 15 ]; then
+    sleep "$_want" &
+    SLEEP_PID=$!
+    wait "$SLEEP_PID" 2>/dev/null
+    SLEEP_PID=""
+    return
+  fi
+  # BOOTTIME=1：sleep 只数"清醒时间"，深睡时 120/240 秒会被拉得很长；
+  # 改成按 1/4 切段（120→30、240→60），每段醒来用 /proc/uptime 核对墙钟，到点立刻结束。
+  # 段长 = 两个检查点之间的最大空档，也就是最坏睡过头的量。
+  _step=$(( _want / 4 ))
+  [ "$_step" -lt 5 ] && _step=5
+  read -r _u0 _ < /proc/uptime
+  _u0=${_u0%%.*}
+  while :; do
+    sleep "$_step" & SLEEP_PID=$!
+    wait "$SLEEP_PID" 2>/dev/null
+    _rc=$?
+    SLEEP_PID=""
+    [ "$_rc" -gt 128 ] && return                     # 被 watch / USR1 叫醒
+    read -r _u1 _ < /proc/uptime
+    [ $(( ${_u1%%.*} - _u0 )) -lt "$_want" ] || return
+  done
 }
 
 logi "=== daemon start $MODVER pid=$$ backend=$BACKEND mode=$MODE thr=$THRESHOLD_ON/$THRESHOLD_OFF poll=$POLL ==="
@@ -179,18 +203,28 @@ next_interval() {
   # 快档：临界/开机，最小 3 秒（保证精确停在阈值上）
   _fast=$(( _p / 10 ))
   [ "$_fast" -lt 3 ] && _fast=3
-  # 开机后头 30 轮用快节奏（约 90 秒）：PD 还没协商完，容易误判"没插电"
-  if [ "$BOOT_TICKS" -le 30 ]; then IV=$_fast; return; fi
+  # 开机后头 5 轮用快档（5×12s ≈ 1 分钟）：PD 还没协商完，容易误判"没插电"。
+  # 只覆盖开机最初这段，不是"保护 30 次"；超过就按正常节奏走。
+  if [ "$BOOT_TICKS" -le 5 ]; then IV=$_fast; return; fi
   # 没插电 / 功能关：两倍巡检周期（反正 watch 会在插拔时叫醒）
   if [ "$ENABLED" != "1" ] || [ "$ONCH" != "1" ]; then
     if [ "$MODE" = "force_on" ]; then IV=$_fast; else IV=$((_p * 2)); fi
     return
   fi
+  # 已在旁路中：停充位是驱动级自保持，状态基本不变，用两倍周期（120→240）省电。
+  # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
+  # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
+  if [ "$BP" = "1" ]; then
+    if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); fi
+    IV=$((_p * 2)); return
+  fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
-    # 只有"还没到但快到了"才用快档。旁路中 _d<=0，必须走慢档，
-    # 否则 CHECK_INTERVAL=120 时旁路中仍每 12 秒醒一次，白费电。
-    if [ "$_d" -ge 0 ] 2>/dev/null && [ "$_d" -le 3 ] 2>/dev/null; then
+    # 快档窗口 = 阈值前 10 格电。窗口必须**明显大于**"睡一觉能涨的量"，
+    # 否则会整段跳过：CHECK_INTERVAL=120、约 2.5%/min 时一觉涨 5 格，
+    # 旧的 3 格窗口（77~80）被跨过去后快档一次都没生效，实测冲到 84 才停。
+    # 旁路中已在上面 return，这里不会命中。
+    if [ "$_d" -ge 0 ] 2>/dev/null && [ "$_d" -le 10 ] 2>/dev/null; then
       IV=$_fast; return
     fi
   fi
