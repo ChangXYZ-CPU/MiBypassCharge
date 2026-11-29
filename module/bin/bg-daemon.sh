@@ -88,12 +88,15 @@ nap() {
     SLEEP_PID=""
     return
   fi
-  # BOOTTIME=1：sleep 只数"清醒时间"，深睡时 240 秒会变成半小时；
-  # 改成 15 秒一段，每段醒来用 /proc/uptime（含睡眠）核对墙钟，到点立刻结束。
+  # BOOTTIME=1：sleep 只数"清醒时间"，深睡时 120/240 秒会被拉得很长；
+  # 改成按 1/4 切段（120→30、240→60），每段醒来用 /proc/uptime 核对墙钟，到点立刻结束。
+  # 段长 = 两个检查点之间的最大空档，也就是最坏睡过头的量。
+  _step=$(( _want / 4 ))
+  [ "$_step" -lt 5 ] && _step=5
   read -r _u0 _ < /proc/uptime
   _u0=${_u0%%.*}
   while :; do
-    sleep 15 & SLEEP_PID=$!
+    sleep "$_step" & SLEEP_PID=$!
     wait "$SLEEP_PID" 2>/dev/null
     _rc=$?
     SLEEP_PID=""
