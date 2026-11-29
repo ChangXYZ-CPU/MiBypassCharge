@@ -9,7 +9,6 @@
 #   auto              交回自动模式（点到"恢复自动"就是它），按阈值裁决
 #   stop              彻底停止所有守护进程（关总开关时用，零常驻省电）
 #   log [n]           日志尾部
-#   debug [on|off]    调试日志开关（每轮记 L/ONCH/d/IV/WANT/BP）
 #   restart           重启守护
 #
 # v1.7.2：去掉独立的"手动充电"模式（force_off）。用户关掉旁路总开关就等价于
@@ -273,27 +272,6 @@ case "$cmd" in
     case "$MODE" in
       force_on) sh "$0" auto ;;
       *)        sh "$0" on ;;
-    esac
-    ;;
-
-  debug)
-    # 调试日志开关：开 = 守护每轮往 debug.log 记一行（L/ONCH/d/IV/WANT/BP）
-    case "$2" in
-      on)
-        : > "$DATA_DIR/.debug"
-        load_conf
-        {
-          if [ "$BOOTTIME" = "1" ]; then _nm="uptime分段(墙钟含睡眠)"; else _nm="sleep单次(默认)"; fi
-          echo "# nap 模式：$_nm  BOOTTIME=$BOOTTIME"
-          echo "# MM-DD HH:MM:SS 插电(+/-) L电量 d差几格 i设定间隔 dt实际经过秒 w裁决 b旁路位 c电流µA"
-          echo "# 每轮一行；dt 明显大于 i 说明系统 suspend 在拉长 sleep；关闭用 bg-ctl debug off"
-        } > "$DATA_DIR/debug.log"
-        echo "OK|debug on -> $DATA_DIR/debug.log" ;;
-      off)
-        rm -f "$DATA_DIR/.debug"
-        echo "OK|debug off（debug.log 保留，可自行删除）" ;;
-      *)
-        if [ -f "$DATA_DIR/.debug" ]; then echo "OK|on"; else echo "OK|off"; fi ;;
     esac
     ;;
 

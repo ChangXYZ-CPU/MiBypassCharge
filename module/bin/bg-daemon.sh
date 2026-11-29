@@ -196,7 +196,6 @@ do_off() {
 # 插上电后驱动自己就按它执行，守护不需要守着 —— 所以空闲时可以把间隔拉得很长。
 # 直接算进 IV，不要用 $(next_interval) —— 命令替换每轮 fork 一次，26ms 白花
 next_interval() {
-  _D=""                                                        # 调试用：本轮离阈值还差几格
   # CHECK_INTERVAL = 平时巡检秒数（界面直接填），5~120
   _p=$CHECK_INTERVAL
   [ "$_p" -ge 5 ] 2>/dev/null || _p=30
@@ -216,12 +215,11 @@ next_interval() {
   # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
   # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
   if [ "$BP" = "1" ]; then
-    if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); _D=$_d; fi
+    if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); fi
     IV=$((_p * 2)); return
   fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
-    _D=$_d                                                     # 给调试行用
     # 快档窗口 = 阈值前 10 格电。窗口必须**明显大于**"睡一觉能涨的量"，
     # 否则会整段跳过：CHECK_INTERVAL=120、约 2.5%/min 时一觉涨 5 格，
     # 旧的 3 格窗口（77~80）被跨过去后快档一次都没生效，实测冲到 84 才停。
@@ -339,18 +337,5 @@ while true; do
   fi
 
   next_interval
-  # 调试：存在 $DATA_DIR/.debug 时**每轮**记一行（临时排查用，正常不该留这个文件）。
-  # 不去重：之前按"变化才记"会把"醒了但值没变"的轮次吞掉，看不到真实节奏。
-  # i=本轮设定间隔（秒）；dt=距上一轮实际经过的墙钟秒数。
-  #   dt 明显大于 i → 系统 suspend 把 sleep 拉长了（sleep 走 CLOCK_MONOTONIC，不计 suspend）
-  #   dt ≈ i        → 守护确实是按设定节奏在醒
-  if [ -f "$DATA_DIR/.debug" ]; then
-    _s=$(date '+%m-%d %H:%M:%S %s')
-    _now=${_s##* }
-    _dt=$(( _now - ${_DBG_T:-$_now} ))
-    _DBG_T=$_now
-    [ "$ONCH" = "1" ] && _o="+" || _o="-"
-    echo "${_s% *} ${_o}L$LEVEL d${_D:--} i$IV dt$_dt w$WANT b$BP c$CUR" >> "$DATA_DIR/debug.log"
-  fi
   nap "$IV"
 done
