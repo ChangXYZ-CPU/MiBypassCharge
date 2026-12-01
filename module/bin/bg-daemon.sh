@@ -247,6 +247,12 @@ while true; do
 
   ONCH=0
   on_charger && ONCH=1
+  # 插拔变化也推给壳 App（系统的 POWER_CONNECTED 广播在 MIUI 上会被拦）
+  if [ "${LAST_ONCH:-x}" != "$ONCH" ]; then
+    LAST_ONCH=$ONCH
+    ( am broadcast -a io.github.mibypasscharge.CHECK \
+        -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1 ) &
+  fi
 
     # 恢复值必须明显低于开启值
   if [ "$THRESHOLD_OFF" -ge "$THRESHOLD_ON" ] 2>/dev/null; then
