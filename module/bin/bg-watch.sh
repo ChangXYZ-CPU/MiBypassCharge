@@ -86,6 +86,14 @@ while true; do
     [ "$pl" = "$last" ] && continue
     echo "$pl" > "$LASTFILE" 2>/dev/null
     wake_daemon
+    # 通知也直接从事件驱动：拔电立刻撤，插电立刻刷。
+    # 不走"等 daemon 下一轮发现 ONCH 变化"那条路，否则要多等一次进程轮转。
+    . "$MODDIR/bin/bg-lib.sh" 2>/dev/null
+    if [ "$pl" = "0" ]; then
+      wake_app io.github.mibypasscharge.UNPLUG
+    else
+      wake_app io.github.mibypasscharge.CHECK
+    fi
   done
   # logcat 退出（重启 / buffer 重置）就重来
   sleep 5
