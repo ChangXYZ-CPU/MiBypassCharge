@@ -315,9 +315,20 @@ read_bp() { if [ -f "$BPFILE" ]; then cat "$BPFILE" 2>/dev/null; else echo 0; fi
 # MIUI 的 Greezer 会冻结 cached 进程并丢弃发给它的广播；先 am kill 掉这个冻结进程，
 # 再发广播时系统会拉起一个干净进程，广播就不会被丢。
 wake_app() {
-  ( am kill io.github.mibypasscharge >/dev/null 2>&1
+  (
+    # MIUI Greezer 会冻结 cached 进程并丢弃发给它的广播。
+    # 顺序很重要：先 kill，等进程真的消失，再发广播 —— 否则广播抢在退出前发出，照样被丢。
+    am kill io.github.mibypasscharge >/dev/null 2>&1
+    _i=0
+    while [ "$_i" -lt 12 ]; do
+      # WebView 沙箱子进程不算；只看主进程
+      if ! pidof io.github.mibypasscharge >/dev/null 2>&1; then break; fi
+      sleep 0.1
+      _i=$((_i + 1))
+    done
     am broadcast -a io.github.mibypasscharge.CHECK \
-      -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1 ) &
+      -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
+  ) &
 }
 
 write_bp() {
