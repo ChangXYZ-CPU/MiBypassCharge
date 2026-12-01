@@ -8,6 +8,7 @@
 #   on                手动旁路（MODE=force_on），仅在插电时有意义
 #   auto              交回自动模式（点到"恢复自动"就是它），按阈值裁决
 #   stop              彻底停止所有守护进程（关总开关时用，零常驻省电）
+#   pause             本次退出旁路：恢复充电，拔电后自动解除（下次插电照常）
 #   log [n]           日志尾部
 #   restart           重启守护
 #
@@ -256,6 +257,13 @@ case "$cmd" in
       exit 0
     fi
     start_all
+    echo "OK"
+    ;;
+
+  pause)
+    # 通知卡片上的「退出」：恢复充电 + 本次豁免，拔电即解除
+    smart_clear; write_bp 0
+    : > "$DATA_DIR/.pause"
     echo "OK"
     ;;
 

@@ -11,7 +11,19 @@
 
   <header class="top">
     <div class="brand">
-      <div class="logo"></div>
+      <div class="logo">
+        <svg viewBox="0 0 66 66" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="lgBolt" x1="0" y1="30.9" x2="0" y2="12" gradientUnits="userSpaceOnUse">
+              <stop offset="0.000" stop-color="#fff" stop-opacity="1.000"/><stop offset="0.083" stop-color="#fff" stop-opacity="0.814"/><stop offset="0.167" stop-color="#fff" stop-opacity="0.692"/><stop offset="0.250" stop-color="#fff" stop-opacity="0.600"/><stop offset="0.333" stop-color="#fff" stop-opacity="0.527"/><stop offset="0.417" stop-color="#fff" stop-opacity="0.466"/><stop offset="0.500" stop-color="#fff" stop-opacity="0.414"/><stop offset="0.583" stop-color="#fff" stop-opacity="0.368"/><stop offset="0.667" stop-color="#fff" stop-opacity="0.328"/><stop offset="0.750" stop-color="#fff" stop-opacity="0.292"/><stop offset="0.833" stop-color="#fff" stop-opacity="0.258"/><stop offset="0.917" stop-color="#fff" stop-opacity="0.228"/><stop offset="1.000" stop-color="#fff" stop-opacity="0.200"/>
+            </linearGradient>
+            <clipPath id="clUp"><rect x="0" y="0" width="66" height="30.9"/></clipPath>
+            <clipPath id="clDn"><rect x="0" y="30.9" width="66" height="35.1"/></clipPath>
+          </defs>
+          <g clip-path="url(#clDn)"><path d="M37.4173 12C37.8808 12 38.217 12.4414 38.0938 12.8882L35.7933 21.2343C35.6178 21.871 36.0969 22.5 36.7574 22.5H42.1122C42.9148 22.5 43.3904 23.3978 42.9396 24.0618L36.5049 33.5383C36.0541 34.2022 36.5296 35.1 37.3322 35.1H40.8061C41.6249 35.1 42.0967 36.0302 41.6129 36.6908L29.1488 53.7129C29.0167 53.8933 28.8064 54 28.5827 54C28.1192 54 27.783 53.5586 27.9062 53.1118L30.2067 44.7657C30.3822 44.129 29.9031 43.5 29.2426 43.5H24.0418C23.2102 43.5 22.7419 42.5439 23.2518 41.8869L30.526 32.5131C31.0359 31.8561 30.5676 30.9 29.736 30.9H25.1939C24.3751 30.9 23.9033 29.9698 24.3871 29.3092L36.8512 12.2871C36.9833 12.1067 37.1936 12 37.4173 12Z" fill="#fff"/></g>
+          <g clip-path="url(#clUp)"><path d="M37.4173 12C37.8808 12 38.217 12.4414 38.0938 12.8882L35.7933 21.2343C35.6178 21.871 36.0969 22.5 36.7574 22.5H42.1122C42.9148 22.5 43.3904 23.3978 42.9396 24.0618L36.5049 33.5383C36.0541 34.2022 36.5296 35.1 37.3322 35.1H40.8061C41.6249 35.1 42.0967 36.0302 41.6129 36.6908L29.1488 53.7129C29.0167 53.8933 28.8064 54 28.5827 54C28.1192 54 27.783 53.5586 27.9062 53.1118L30.2067 44.7657C30.3822 44.129 29.9031 43.5 29.2426 43.5H24.0418C23.2102 43.5 22.7419 42.5439 23.2518 41.8869L30.526 32.5131C31.0359 31.8561 30.5676 30.9 29.736 30.9H25.1939C24.3751 30.9 23.9033 29.9698 24.3871 29.3092L36.8512 12.2871C36.9833 12.1067 37.1936 12 37.4173 12Z" fill="url(#lgBolt)"/></g>
+        </svg>
+      </div>
       <div>
         <h1>旁路供电</h1>
         <p class="sub" id="deviceInfo">—</p>
@@ -135,7 +147,7 @@
 
 <script>
 /* 旁路供电 WebUI（单文件，无外链脚本，避免 WebView 缓存旧代码） */
-window.__BG_VER__ = "1.7.2";
+window.__BG_VER__ = "1.9";
 (function () {
   'use strict';
 

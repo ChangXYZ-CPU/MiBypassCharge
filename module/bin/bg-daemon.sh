@@ -211,6 +211,8 @@ next_interval() {
     if [ "$MODE" = "force_on" ]; then IV=$_fast; else IV=$((_p * 2)); fi
     return
   fi
+  # 已「本次退出」：不旁路，也没必要盯着阈值，走两倍周期
+  if [ -f "$DATA_DIR/.pause" ]; then IV=$((_p * 2)); return; fi
   # 已在旁路中：停充位是驱动级自保持，状态基本不变，用两倍周期（120→240）省电。
   # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
   # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
@@ -298,6 +300,17 @@ while true; do
   fi
   LAST_EN=$THRESHOLD_ON
   LAST_DI=$THRESHOLD_OFF
+
+  # 「本次退出」（通知卡片上的退出）：.pause 存在就强制松手，拔电自动解除。
+  # 语义是"这次不旁路，下次插上电照常按阈值工作"，所以不能靠改 MODE 或关 ENABLED。
+  if [ -f "$DATA_DIR/.pause" ]; then
+    if [ "$ONCH" = "1" ]; then
+      WANT=0
+    else
+      rm -f "$DATA_DIR/.pause"
+      logi "已拔电，解除本次退出（.pause）"
+    fi
+  fi
 
   # 没插电就没必要维持旁路
   if [ "$ONCH" != "1" ] && [ "$MODE" != "force_on" ]; then
