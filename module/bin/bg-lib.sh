@@ -311,18 +311,22 @@ smart_target_level() {
 }
 
 read_bp() { if [ -f "$BPFILE" ]; then cat "$BPFILE" 2>/dev/null; else echo 0; fi; }
+# 唤醒壳 App 刷新通知。
+# MIUI 的 Greezer 会冻结 cached 进程并丢弃发给它的广播；先 am kill 掉这个冻结进程，
+# 再发广播时系统会拉起一个干净进程，广播就不会被丢。
+wake_app() {
+  ( am kill io.github.mibypasscharge >/dev/null 2>&1
+    am broadcast -a io.github.mibypasscharge.CHECK \
+      -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1 ) &
+}
+
 write_bp() {
   _old=$(cat "$BPFILE" 2>/dev/null)
   echo "$1" > "$BPFILE" 2>/dev/null
   # 状态变化时通知壳 App 刷新卡片（后台跑，不阻塞守护）。
   # 只有装了 io.github.mibypasscharge 才有意义，没装就是一次快速失败的 am。
   if [ "$_old" != "$1" ]; then
-    (
-      # MIUI Greezer 会冻结后台 app 并丢弃普通广播；先用 BroadcastOptions 解除冻结
-      am broadcast -a io.github.mibypasscharge.CHECK \
-        -n io.github.mibypasscharge/.PowerReceiver \
-        --allow-background-activity-starts >/dev/null 2>&1
-    ) &
+    wake_app
   fi
 }
 
