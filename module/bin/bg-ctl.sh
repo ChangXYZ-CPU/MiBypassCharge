@@ -9,6 +9,7 @@
 #   auto              交回自动模式（点到"恢复自动"就是它），按阈值裁决
 #   stop              彻底停止所有守护进程（关总开关时用，零常驻省电）
 #   pause             本次退出旁路：恢复充电，拔电后自动解除（下次插电照常）
+#   resume            解除"本次退出"，回到自动裁决（不进手动模式）
 #   log [n]           日志尾部
 #   restart           重启守护
 #
@@ -261,9 +262,23 @@ case "$cmd" in
     ;;
 
   pause)
-    # 通知卡片上的「退出」：恢复充电 + 本次豁免，拔电即解除
+    # 通知卡片上的「停止」：恢复充电 + 本次豁免，拔电即解除
     smart_clear; write_bp 0
     : > "$DATA_DIR/.pause"
+    echo "OK"
+    ;;
+
+  resume)
+    # 通知卡片上的「开启」：只是解除本次豁免，交回自动裁决。
+    # 注意不能走 `on`（那是 MODE=force_on 手动模式，会一直旁路、拔电也不恢复）。
+    rm -f "$DATA_DIR/.pause"
+    # 让守护立刻重新裁决：只杀 daemon，supervisor 3 秒后拉起新的（同 restart 的做法）
+    DPD=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
+    case "$DPD" in
+      ''|*[!0-9]*) : ;;
+      *) kill "$DPD" 2>/dev/null ;;
+    esac
+    rm -f "$DATA_DIR/daemon.pid"
     echo "OK"
     ;;
 
