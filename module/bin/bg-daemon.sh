@@ -206,9 +206,13 @@ next_interval() {
   # 开机后头 5 轮用快档（5×12s ≈ 1 分钟）：PD 还没协商完，容易误判"没插电"。
   # 只覆盖开机最初这段，不是"保护 30 次"；超过就按正常节奏走。
   if [ "$BOOT_TICKS" -le 5 ]; then IV=$_fast; return; fi
-  # 没插电 / 功能关：两倍巡检周期（反正 watch 会在插拔时叫醒）
+  # 没插电 / 功能关：2× 周期只在 watch 活着时成立（插拔会被 logcat 叫醒）。
+  # watch 关了就没有任何事件源了，只能靠巡检，这时用 1× 保证一分钟内能响应。
   if [ "$ENABLED" != "1" ] || [ "$ONCH" != "1" ]; then
-    if [ "$MODE" = "force_on" ]; then IV=$_fast; else IV=$((_p * 2)); fi
+    if [ "$MODE" = "force_on" ]; then IV=$_fast
+    elif [ "${WATCH:-1}" = "1" ]; then IV=$((_p * 2))
+    else IV=$_p
+    fi
     return
   fi
   # 已「本次退出」：不旁路，也没必要盯着阈值，走两倍周期
@@ -218,7 +222,9 @@ next_interval() {
   # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
   if [ "$BP" = "1" ]; then
     if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); fi
-    IV=$((_p * 2)); return
+    # 同理：没有 watch 时，拔电只能靠巡检发现，别睡两倍周期
+    if [ "${WATCH:-1}" = "1" ]; then IV=$((_p * 2)); else IV=$_p; fi
+    return
   fi
   if [ "$MODE" != "force_on" ]; then
     _d=$(( THRESHOLD_ON - LEVEL ))
