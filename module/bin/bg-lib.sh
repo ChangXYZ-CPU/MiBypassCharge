@@ -307,7 +307,18 @@ smart_target_level() {
 }
 
 read_bp() { if [ -f "$BPFILE" ]; then cat "$BPFILE" 2>/dev/null; else echo 0; fi; }
-write_bp() { echo "$1" > "$BPFILE" 2>/dev/null; }
+write_bp() {
+  _old=$(cat "$BPFILE" 2>/dev/null)
+  echo "$1" > "$BPFILE" 2>/dev/null
+  # 状态变化时通知壳 App 刷新卡片（后台跑，不阻塞守护）。
+  # 只有装了 io.github.mibypasscharge 才有意义，没装就是一次快速失败的 am。
+  if [ "$_old" != "$1" ]; then
+    (
+      am broadcast -a io.github.mibypasscharge.CHECK \
+        -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
+    ) &
+  fi
+}
 
 # 守护是否活着：不能只看 kill -0（pid 会被复用），要认 /proc/<pid>/cmdline
 daemon_alive() {
