@@ -20,6 +20,32 @@ done
 # 再多等一会儿，等充电驱动初始化完
 sleep 8
 
+# ---- 内置壳 App：版本变化时装上/更新，之后每次开机不再重复 ----
+APP_PKG=io.github.mibypasscharge
+APP_APK="$MODDIR/apk/MiBypassCharge.apk"
+APP_VER=$(awk -F= '/^version=/{print $2}' "$MODDIR/module.prop" 2>/dev/null | tr -d '\r' | sed 's/^v//')
+
+if [ -f "$APP_APK" ] && [ -n "$APP_VER" ]; then
+  _installed=$(cat "$DATA/.app_ver" 2>/dev/null)
+  if [ "$_installed" != "$APP_VER" ]; then
+    # 已装过就覆盖安装（保留数据）；签名变了会失败，再退回卸载重装
+    if pm path "$APP_PKG" >/dev/null 2>&1; then
+      pm install -r "$APP_APK" >/dev/null 2>&1 || {
+        pm uninstall "$APP_PKG" >/dev/null 2>&1
+        pm install "$APP_APK" >/dev/null 2>&1
+      }
+    else
+      pm install "$APP_APK" >/dev/null 2>&1
+    fi
+    # 只有真的装上了才写标记，避免下次开机又装一遍
+    if pm path "$APP_PKG" >/dev/null 2>&1; then
+      echo "$APP_VER" > "$DATA/.app_ver"
+      # 通知权限：首次安装后直接给，省得用户还要去设置里点
+      pm grant "$APP_PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+    fi
+  fi
+fi
+
 # 清掉上一次残留（重启后 pid 文件还在的情况）
 if [ -f "$DATA/supervisor.pid" ]; then
   _o=$(cat "$DATA/supervisor.pid" 2>/dev/null)

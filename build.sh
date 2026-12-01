@@ -13,7 +13,14 @@ python - "$OUT" "$VER" <<'PY'
 import os, sys, zipfile, hashlib
 out = sys.argv[1]
 ver = sys.argv[2]
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'module')
+base = os.path.dirname(os.path.abspath(__file__))
+root = os.path.join(base, 'module')
+# 内置壳 App：默认取本地构建产物；可用 APK 环境变量覆盖
+apk = os.environ.get('APK') or os.path.join(
+    os.path.dirname(base), 'MiBypassCharge-shell', 'app', 'build', 'outputs',
+    'apk', 'debug', 'app-debug.apk')
+if not os.path.isfile(apk):
+    print('!! 找不到壳 App APK:', apk); sys.exit(1)
 README = """MiBypassCharge — 旁路供电守护 (K70)
 版本: %s
 
@@ -21,7 +28,7 @@ README = """MiBypassCharge — 旁路供电守护 (K70)
 低于恢复点再继续充。停充走小米官方 smart_chg 位，
 与安全中心「导航断充保护」同款，驱动自保持，拔插不丢。
 
-KernelSU 模块，纯脚本 + WebUI，不安装任何 App。
+KernelSU 模块：脚本守护 + WebUI，并内置一个壳 App（用于旁路状态通知，首次开机自动安装）。
 适配 Redmi K70（vermeer / HyperOS 2 / Android 15）；其他机型未测试。
 
 开源地址: https://github.com/ChangXYZ-CPU/MiBypassCharge
@@ -34,6 +41,8 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for fn in fns:
             p = os.path.join(dp, fn)
             z.write(p, os.path.relpath(p, root).replace('\\', '/'))
+    z.write(apk, 'apk/MiBypassCharge.apk')
+    print('内置 App:', os.path.relpath(apk, base), os.path.getsize(apk), 'bytes')
     z.writestr('README.txt', README.encode('utf-8'))
 with zipfile.ZipFile(out) as z:
     bad = [n for n in z.namelist() if n.endswith(('.sh', '.prop', '.html', '.css')) and b'\r\n' in z.read(n)]
