@@ -250,7 +250,13 @@ while true; do
   # 插拔变化也推给壳 App（系统的 POWER_CONNECTED 广播在 MIUI 上会被拦）
   if [ "${LAST_ONCH:-x}" != "$ONCH" ]; then
     LAST_ONCH=$ONCH
-    wake_app
+    # 拔电瞬间 usb/online 可能还没落 0，让 App 自己读状态会读到"还插着"，
+    # 结果画出一张"未旁路"的卡片留在通知栏。拔电就直接告诉它撤销。
+    if [ "$ONCH" = "1" ]; then
+      wake_app io.github.mibypasscharge.CHECK
+    else
+      wake_app io.github.mibypasscharge.UNPLUG
+    fi
   fi
 
     # 恢复值必须明显低于开启值
