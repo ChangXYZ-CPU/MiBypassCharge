@@ -114,6 +114,16 @@
   <section class="card">
     <div class="row">
       <div class="rowtext">
+        <div class="k">状态通知</div>
+        <div class="d" id="notifyDesc">开：插电时常驻一张卡片，可直接开关旁路</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="notifyOn" checked>
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="rowtext">
         <div class="k">插拔即时响应</div>
         <div class="d" id="watchDesc">开：插上就停，多耗约 0.2%/天；关：省电，但要等下一次巡检</div>
       </div>
@@ -344,6 +354,7 @@ window.__BG_VER__ = "1.9";
        注意"未响应"只在确认失败后才显示：开总开关后守护要几百 ms 才起来，
        这段窗口里 DAEMON=0 是正常的，不该立刻报故障（旧版就是这样误报的）。 */
     var dv = $('daemonText');
+    var notifyOnCfg = String(vconf.NOTIFY !== undefined ? vconf.NOTIFY : '1') !== '0';
     var watchOn = (state.WATCH_RUNNING === '1');
     var watchCfg = (vconf.WATCH !== '0');
     var daemonGraceLeft = daemonGraceUntil - Date.now();
@@ -367,6 +378,10 @@ window.__BG_VER__ = "1.9";
                     : (vconf.ENABLED !== undefined ? vconf.ENABLED : '1');
     $('enabled').checked = String(enabledWant) !== '0';
     $('watchOn').checked = String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0';
+    $('notifyOn').checked = String(vconf.NOTIFY !== undefined ? vconf.NOTIFY : '1') !== '0';
+    $('notifyDesc').textContent = notifyOnCfg
+      ? '开：插电时常驻一张卡片，可直接开关旁路'
+      : '关：不弹通知（需装 App 才生效）';
     /* 问题4：刚点开 watch 时它是 setsid 异步启动，status 还没反映出来，
        旧代码立刻判成"启动失败"橙色警告，几秒后又自己消失（闪一下）。
        现在：宽限期内显示中性的"启动中…"，确认超时仍没起来才提示失败。 */
@@ -515,6 +530,29 @@ window.__BG_VER__ = "1.9";
             });
           });
         }).then(function () { refreshState(); });
+      });
+    });
+
+    /* 状态通知开关 */
+    $('notifyOn').addEventListener('change', function () {
+      var v = this.checked ? 1 : 0;
+      pendingConf.NOTIFY = String(v);
+      render();
+      nextFrame(function () {
+        sh(CTL + ' set NOTIFY ' + v).then(function (r) {
+          var t = (r || '').trim();
+          if (/^ERR/.test(t)) {
+            toast(t.slice(4) || '设置失败', true);
+            delete pendingConf.NOTIFY;
+            return loadConf();
+          }
+          toast('状态通知已' + (v ? '开启' : '关闭'));
+          return loadConf().then(function () {
+            conf.NOTIFY = String(v);
+            delete pendingConf.NOTIFY;
+            render();
+          });
+        });
       });
     });
 

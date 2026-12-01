@@ -192,7 +192,7 @@ case "$cmd" in
         set_key "$k" "$v"; load_conf; reconcile
         echo "OK"
         ;;
-      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME)
+      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY)
         set_key "$k" "$v"; load_conf
         echo "OK"
         ;;

@@ -39,7 +39,8 @@ WATCH=1
 BACKEND=smartchg
 SMART_MODE=3
 FALLBACK=1
-BOOTTIME=1'
+BOOTTIME=1
+NOTIFY=1'
 
 [ -f "$CONF" ] || printf '%s\n' "$DEFAULT_CONF" > "$CONF"
 
@@ -56,6 +57,7 @@ load_conf() {
   [ -z "$SMART_MODE" ] && SMART_MODE=3
   [ -z "$FALLBACK" ] && FALLBACK=1
   [ -z "$BOOTTIME" ] && BOOTTIME=1
+  [ -z "$NOTIFY" ] && NOTIFY=1
   # v1.7.2 迁移：废弃"手动充电"(force_off)，老配置归一到 auto。
   # 用户关掉旁路总开关就等价于手动充电，不需要单独模式；
   # 留着它会让"恢复自动"按钮永远回不去（老版本卡死的就是这个）。
@@ -69,7 +71,8 @@ load_conf() {
   # 缺键就补齐一次（否则 bg-ctl get 直接 cat 配置，看不到默认生效的项）。
   # BOOTTIME 是 v1.8.4 新增，老配置里没有，靠这条把默认值落进文件。
   if ! grep -q '^WATCH=' "$CONF" 2>/dev/null || ! grep -q '^CHECK_INTERVAL=' "$CONF" 2>/dev/null \
-     || ! grep -q '^BOOTTIME=' "$CONF" 2>/dev/null || [ "$_mig" = "1" ]; then
+     || ! grep -q '^BOOTTIME=' "$CONF" 2>/dev/null \
+     || ! grep -q '^NOTIFY=' "$CONF" 2>/dev/null || [ "$_mig" = "1" ]; then
     save_conf
   fi
 }
@@ -87,6 +90,7 @@ save_conf() {
     echo "SMART_MODE=$SMART_MODE"
     echo "FALLBACK=$FALLBACK"
     echo "BOOTTIME=$BOOTTIME"
+    echo "NOTIFY=$NOTIFY"
   } > "$CONF"
 }
 
@@ -314,8 +318,10 @@ write_bp() {
   # 只有装了 io.github.mibypasscharge 才有意义，没装就是一次快速失败的 am。
   if [ "$_old" != "$1" ]; then
     (
+      # MIUI Greezer 会冻结后台 app 并丢弃普通广播；先用 BroadcastOptions 解除冻结
       am broadcast -a io.github.mibypasscharge.CHECK \
-        -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
+        -n io.github.mibypasscharge/.PowerReceiver \
+        --allow-background-activity-starts >/dev/null 2>&1
     ) &
   fi
 }

@@ -251,7 +251,8 @@ while true; do
   if [ "${LAST_ONCH:-x}" != "$ONCH" ]; then
     LAST_ONCH=$ONCH
     ( am broadcast -a io.github.mibypasscharge.CHECK \
-        -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1 ) &
+        -n io.github.mibypasscharge/.PowerReceiver \
+        --allow-background-activity-starts >/dev/null 2>&1 ) &
   fi
 
     # 恢复值必须明显低于开启值
