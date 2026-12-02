@@ -25,7 +25,7 @@ LOCK=$DATA_DIR/.watch.lock
 if ! mkdir "$LOCK" 2>/dev/null; then
   old=$(cat "$LOCK/pid" 2>/dev/null)
   if [ -n "$old" ] && [ -r "/proc/$old/cmdline" ]; then
-    case "$(tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null)" in
+    case "$(cat "/proc/$old/cmdline" 2>/dev/null)" in
       *bg-watch.sh*) exit 0 ;;
     esac
   fi
@@ -55,7 +55,7 @@ wake_daemon() {
   P=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
   case "$P" in ''|*[!0-9]*) return 0 ;; esac
   [ -r "/proc/$P/cmdline" ] || return 0
-  case "$(tr '\0' ' ' < "/proc/$P/cmdline" 2>/dev/null)" in
+  case "$(cat "/proc/$P/cmdline" 2>/dev/null)" in
     *bg-daemon.sh*) ;;
     *) return 0 ;;
   esac

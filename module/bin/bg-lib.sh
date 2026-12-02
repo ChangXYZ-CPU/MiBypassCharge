@@ -371,7 +371,7 @@ daemon_alive() {
   _d=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
   [ -n "$_d" ] || return 1
   [ -r "/proc/$_d/cmdline" ] || return 1
-  case "$(tr '\0' ' ' < "/proc/$_d/cmdline" 2>/dev/null)" in
+  case "$(cat "/proc/$_d/cmdline" 2>/dev/null)" in
     *bg-daemon.sh*) return 0 ;;
   esac
   return 1

@@ -59,7 +59,7 @@ reconcile() {
 supervise_pids() {
   for p in $(pgrep -f "bg-supervise[.]sh" 2>/dev/null); do
     [ -r "/proc/$p/cmdline" ] || continue
-    case "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" in
+    case "$(cat "/proc/$p/cmdline" 2>/dev/null)" in
       *bg-supervise.sh*) echo "$p" ;;
     esac
   done
@@ -68,7 +68,7 @@ supervise_pids() {
 daemon_pids() {
   for p in $(pgrep -f "bg-daemon[.]sh" 2>/dev/null); do
     [ -r "/proc/$p/cmdline" ] || continue
-    case "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" in
+    case "$(cat "/proc/$p/cmdline" 2>/dev/null)" in
       *bg-daemon.sh*) echo "$p" ;;
     esac
   done
@@ -130,7 +130,7 @@ watch_start() {
 watch_pids() {
   for p in $(pgrep -f "bg-watch[.]sh" 2>/dev/null); do
     [ -r "/proc/$p/cmdline" ] || continue
-    case "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" in
+    case "$(cat "/proc/$p/cmdline" 2>/dev/null)" in
       *bg-watch.sh*) echo "$p" ;;
     esac
   done
@@ -323,7 +323,7 @@ case "$cmd" in
       ''|*[!0-9]*) : ;;
       *)
         [ -r "/proc/$SPD/cmdline" ] && \
-        case "$(tr '\0' ' ' < "/proc/$SPD/cmdline" 2>/dev/null)" in
+        case "$(cat "/proc/$SPD/cmdline" 2>/dev/null)" in
           *bg-supervise.sh*) alive=1 ;;
         esac
         ;;
