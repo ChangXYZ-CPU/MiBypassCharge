@@ -409,7 +409,15 @@ window.__BG_VER__ = "1.9";
       if (txt === '__EXEC_ERR__') { $('stateText').textContent = 'JS 桥异常'; return; }
       var o = parseKV(txt);
       if (o.LEVEL !== undefined) {
-        state = o; lastTs = num(o.TS, 0); render();
+        state = o; lastTs = num(o.TS, 0);
+        /* status 里的 ENABLED 也是直接读配置文件，且每 3 秒就有一次；
+           conf 只在初始化/用户操作时读。磁贴改了总开关时 conf 不会变，
+           于是界面一直按旧值显示（开关不联动）。没有本地意图时以 status 为准。 */
+        if (o.ENABLED !== undefined && enabledIntent === null
+            && pendingConf.ENABLED === undefined) {
+          conf.ENABLED = o.ENABLED;
+        }
+        render();
         /* 自动自愈：总开关是开的、却连续 3 次（约 9 秒）查不到守护，
            说明 supervise 那一环也断了（正常情况它 3 秒内会自己拉起 daemon）。
            此时主动调一次 boot 把链路补齐，用户不用手动重启服务。
