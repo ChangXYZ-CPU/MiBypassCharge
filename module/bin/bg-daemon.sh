@@ -262,6 +262,7 @@ while true; do
       wake_app io.github.mibypasscharge.CHECK
     else
       wake_app io.github.mibypasscharge.UNPLUG
+      reap_app
     fi
   fi
 

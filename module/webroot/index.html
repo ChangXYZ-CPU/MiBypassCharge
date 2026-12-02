@@ -26,9 +26,11 @@
             <clipPath id="clDn"><rect x="0" y="47.70" width="108" height="60.30"/></clipPath>
           </defs>
           <rect width="108" height="108" fill="#3B82F6"/>
+          <g transform="matrix(1.18,0,0,1.18,-9.72,-9.72)">
           <g clip-path="url(#clDn)"><g transform="translate(21,21)"><path d="M37.4173 12C37.8808 12 38.217 12.4414 38.0938 12.8882L35.7933 21.2343C35.6178 21.871 36.0969 22.5 36.7574 22.5H42.1122C42.9148 22.5 43.3904 23.3978 42.9396 24.0618L36.5049 33.5383C36.0541 34.2022 36.5296 35.1 37.3322 35.1H40.8061C41.6249 35.1 42.0967 36.0302 41.6129 36.6908L29.1488 53.7129C29.0167 53.8933 28.8064 54 28.5827 54C28.1192 54 27.783 53.5586 27.9062 53.1118L30.2067 44.7657C30.3822 44.129 29.9031 43.5 29.2426 43.5H24.0418C23.2102 43.5 22.7419 42.5439 23.2518 41.8869L30.526 32.5131C31.0359 31.8561 30.5676 30.9 29.736 30.9H25.1939C24.3751 30.9 23.9033 29.9698 24.3871 29.3092L36.8512 12.2871C36.9833 12.1067 37.1936 12 37.4173 12Z" fill="#fff"/></g></g>
           <g clip-path="url(#clUp)"><g transform="translate(21,21)"><path d="M37.4173 12C37.8808 12 38.217 12.4414 38.0938 12.8882L35.7933 21.2343C35.6178 21.871 36.0969 22.5 36.7574 22.5H42.1122C42.9148 22.5 43.3904 23.3978 42.9396 24.0618L36.5049 33.5383C36.0541 34.2022 36.5296 35.1 37.3322 35.1H40.8061C41.6249 35.1 42.0967 36.0302 41.6129 36.6908L29.1488 53.7129C29.0167 53.8933 28.8064 54 28.5827 54C28.1192 54 27.783 53.5586 27.9062 53.1118L30.2067 44.7657C30.3822 44.129 29.9031 43.5 29.2426 43.5H24.0418C23.2102 43.5 22.7419 42.5439 23.2518 41.8869L30.526 32.5131C31.0359 31.8561 30.5676 30.9 29.736 30.9H25.1939C24.3751 30.9 23.9033 29.9698 24.3871 29.3092L36.8512 12.2871C36.9833 12.1067 37.1936 12 37.4173 12Z" fill="url(#lgBolt)"/></g></g>
           <path d="M30.05,47.70 H78.05 Q54.05,49.10 30.05,47.70 Z" fill="url(#lgLine)"/>
+          </g>
         </svg>
       </div>
       <div>
@@ -72,7 +74,7 @@
     </div>
   </section>
 
-  <section class="card">
+    <section class="card">
     <div class="row">
       <div class="rowtext">
         <div class="k">旁路供电</div>
@@ -83,10 +85,7 @@
         <span class="track"></span>
       </label>
     </div>
-  </section>
-
-  <section class="card">
-    <div class="row">
+    <div class="row" style="margin-top:16px">
       <div class="rowtext">
         <div class="k">充到多少停</div>
         <div class="d">插电后充到该电量就停，低于它自动恢复</div>
@@ -97,18 +96,10 @@
         <button class="step" id="thPlus" type="button">+</button>
       </div>
     </div>
-  </section>
-
-  <section class="card">
-    <div class="btns">
+    <div class="btns" style="margin-top:18px">
       <button class="btn primary" id="btnToggle">立即旁路</button>
     </div>
     <p class="hint" id="btnHint">点一下 = 立即旁路，再点一下 = 恢复自动。停充/恢复由充电驱动执行，可能延迟几秒。</p>
-  </section>
-
-  <section class="card info">
-    <div class="kv"><span>停充通道</span><code id="nodeText">--</code></div>
-    <div class="kv"><span>守护进程</span><code id="daemonText">--</code></div>
   </section>
 
   <section class="card">
@@ -145,6 +136,10 @@
     </div>
   </section>
 
+<section class="card info">
+    <div class="kv"><span>停充通道</span><code id="nodeText">--</code></div>
+    <div class="kv"><span>守护进程</span><code id="daemonText">--</code></div>
+  </section>
   <section class="card">
     <div class="loghead">
       <span>运行日志</span>

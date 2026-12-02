@@ -91,6 +91,7 @@ while true; do
     . "$MODDIR/bin/bg-lib.sh" 2>/dev/null
     if [ "$pl" = "0" ]; then
       wake_app io.github.mibypasscharge.UNPLUG
+      reap_app                       # 拔电了，通知已撤，App 也没必要留着
     else
       wake_app io.github.mibypasscharge.CHECK
     fi

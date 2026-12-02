@@ -314,19 +314,43 @@ read_bp() { if [ -f "$BPFILE" ]; then cat "$BPFILE" 2>/dev/null; else echo 0; fi
 # 唤醒壳 App 刷新通知。
 # MIUI 的 Greezer 会冻结 cached 进程并丢弃发给它的广播；先 am kill 掉这个冻结进程，
 # 再发广播时系统会拉起一个干净进程，广播就不会被丢。
+# App 是否在前台：oom_score_adj < 200 就是用户正看着的界面
+app_in_foreground() {
+  for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
+    _a=$(cat "/proc/$_p/oom_score_adj" 2>/dev/null)
+    [ -n "$_a" ] && [ "$_a" -lt 200 ] 2>/dev/null && return 0
+  done
+  return 1
+}
+
 wake_app() {
   _act=${1:-io.github.mibypasscharge.CHECK}
   (
     # MIUI Greezer 会冻结 cached 进程并丢弃发给它的广播。
     # 顺序很重要：先 kill，等进程真的消失，再发广播 —— 否则广播抢在退出前发出，照样被丢。
-    am kill io.github.mibypasscharge >/dev/null 2>&1
-    _i=0
-    while [ "$_i" -lt 12 ]; do
-      pidof io.github.mibypasscharge >/dev/null 2>&1 || break
-      sleep 0.1
-      _i=$((_i + 1))
-    done
+    # 但**前台不能 kill**：那正是用户看着的界面，杀掉就是"闪退"。
+    if ! app_in_foreground; then
+      am kill io.github.mibypasscharge >/dev/null 2>&1
+      _i=0
+      while [ "$_i" -lt 12 ]; do
+        pidof io.github.mibypasscharge >/dev/null 2>&1 || break
+        sleep 0.1
+        _i=$((_i + 1))
+      done
+    fi
     am broadcast -a "$_act" -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
+  ) &
+}
+
+# 拔电后把 App 进程也收掉：通知已撤，留着只是占内存。
+# 前台不动（用户正看着），只在后台 cached 状态才杀。
+reap_app() {
+  (
+    sleep 2
+    app_in_foreground && return 0
+    for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
+      kill -9 "$_p" 2>/dev/null
+    done
   ) &
 }
 

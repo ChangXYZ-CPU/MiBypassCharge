@@ -194,6 +194,8 @@ case "$cmd" in
         ;;
       POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY)
         set_key "$k" "$v"; load_conf
+        # 通知开关要立刻生效：唤醒 App 按新配置重画（关=撤，开=补）
+        [ "$k" = "NOTIFY" ] && wake_app io.github.mibypasscharge.CHECK
         echo "OK"
         ;;
 
