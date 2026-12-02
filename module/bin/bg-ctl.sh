@@ -264,8 +264,15 @@ case "$cmd" in
     ;;
 
   pause)
-    # 通知卡片上的「停止」：恢复充电 + 本次豁免，拔电即解除
-    smart_clear; write_bp 0
+    # 通知卡片上的「停止」：恢复充电 + 本次豁免，拔电即解除。
+    # smart_clear 中间要停 3 秒（只写一次解不干净），同步等的话：
+    #   磁贴/通知按钮要 3 秒多才有反应，App 前台点还可能顶到广播 10 秒上限被判无响应。
+    # 这里先写 0x2 立即返回，第二次写 0 交给脱离进程组的子进程 3 秒后完成。
+    smart_present && {
+      write_node "$SMART_CHG" 0x2
+      setsid sh -c "sleep 3; echo 0 > '$SMART_CHG' 2>/dev/null" >/dev/null 2>&1 < /dev/null &
+    }
+    write_bp 0
     : > "$DATA_DIR/.pause"
     echo "OK"
     ;;
