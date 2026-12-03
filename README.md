@@ -54,14 +54,14 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 |---|---|
 | 旁路供电（总开关） | 关掉就完全不管，插上一直充 |
 | 充到多少停（− 数字 +） | 停充电量，40–100%，点一次 ±5 或直接输入 |
-| 状态通知（开关） | 开=插电时常驻一张卡片，可一键开关旁路。**建议同时打开「插拔即时响应」** |
+| 状态通知（开关） | 开=插电时常驻一张卡片，可一键开关旁路。**如开启建议同时打开「插拔即时响应」** |
 | 插拔即时响应（开关） | 开=插拔立刻响应（多耗约 0.2%/天）；关=省电，等下次巡检 |
 | 巡检间隔（− 数字 +） | 平时多久看一眼电量，5–120 秒，越小越灵敏越费电 |
 
 **界面截图**：
 | WebUI 状态与控制 | WebUI 省电设置与日志 |
 |---|---|
-| <img src="docs/screenshots/webui-main.jpg" alt="WebUI 状态与控制" width="240"> | <img src="docs/screenshots/webui-settings.jpg" alt="WebUI 省电设置与日志" width="240"> 
+| <img src="docs/screenshots/webui-main.jpg" alt="WebUI 状态与控制" width="240"> | <img src="docs/screenshots/webui-settings.jpg" alt="WebUI 省电设置与日志" width="285"> 
 > **通知与「插拔即时响应」**：MIUI 会拦截发给 App 的系统 `POWER_CONNECTED` 广播，
 > 通知的刷新只能靠两条路——「插拔即时响应」（logcat 事件，0.2%/天）或 daemon 巡检。
 > 若关掉即时响应，快速拔插（短于一个巡检周期）daemon 感知不到变化，
@@ -76,7 +76,6 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 充电中：![充电中通知](docs/screenshots/notification-off.jpg)
 
 **控制中心磁贴**（v1.9 起，需安装内置壳 App）：下拉磁贴显示旁路图标，点击切换，等效控制总开关；长按进 APP。
-<img src="docs/screenshots/tile.jpg" alt="磁贴图标" width="100">
 
 ## 更新日志
 
@@ -107,18 +106,6 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
   ③ `write_bp` 状态变化时用 `force` 跳过去重，否则「插电→BP ON」两次 CHECK 的第二次被吞，
   通知停在"旁路已关闭"不再更新。
 
----
-
-#### 适配说明（每版必带）
-
-- **机型**：仅基于 **Redmi K70**（`23113RKC6C` / `vermeer` / SM8550）+ **HyperOS 2**（`2.0.205.0.VNKCNXM`，Android 15）本机实测。
-  其他机型/系统未验证，理论上需满足高通平台 + `/sys/class/qcom-battery/smart_chg` 存在可写 + `getprop persist.vendor.smartchg` 含 `bit1`，详见[可能的兼容设备](#可能的兼容设备未测试)。
-  作者只有一台 K70，别处使用属自行测试，先读 `DISCLAIMER.md`。
-- **Root 管理器**：**仅 KernelSU**（WebUI 依赖 `window.ksu`），**不支持 Magisk / APatch**。
-- **从 v1.8 之前升级**：模块 ID 已从 `bypass_guard` 改为 `MiBypassCharge`，
-  KSU 视为两个独立模块，**必须先卸载旧模块 → 重启 → 装新版 → 再重启**，否则两套守护并存抢写 `smart_chg`。
-  已是 `MiBypassCharge`（v1.8.x/v1.9.x）可直接覆盖。
-  （注：v1.8.3 起移除了旧配置迁移逻辑，从 v1.7.x 直升会走默认阈值 80/75。）
 
 ### v1.8.4（2026-11-29）— 修充过阈值才停
 
