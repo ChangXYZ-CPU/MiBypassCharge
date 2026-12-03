@@ -25,6 +25,11 @@ APP_PKG=io.github.mibypasscharge
 APP_APK="$MODDIR/apk/MiBypassCharge.apk"
 APP_VER=$(awk -F= '/^version=/{print $2}' "$MODDIR/module.prop" 2>/dev/null | tr -d '\r' | sed 's/^v//')
 
+# customize.sh 里用户选了"不装 App"就跳过（标记存在即跳过）
+if [ -f "$DATA/.skip_app" ]; then
+  APP_APK=""
+fi
+
 if [ -f "$APP_APK" ] && [ -n "$APP_VER" ]; then
   _installed=$(cat "$DATA/.app_ver" 2>/dev/null)
   if [ "$_installed" != "$APP_VER" ]; then

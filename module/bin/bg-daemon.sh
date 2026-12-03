@@ -144,7 +144,12 @@ do_on() {
     logi "BP ON smartchg level=$lvl now=$LEVEL cur=$CUR"
     return 0
   fi
-  logi "smart_set no effect (cur=$CUR status=$STATUS)"
+  # 坑（v1.9.0 实测）：smart_set 成功但 wait_stopped 失败时，停充位已经写进驱动，
+  # 这里直接 return 会让 smart_chg 卡在非 0 —— 电量没到阈值就不充电了（看起来像旁路）。
+  # 必须回滚：清掉刚写的停充位。用 setsid 脱离进程组，避免 smart_clear 的 sleep 3
+  # 阻塞守护一轮；下次 do_on 会重新写。
+  setsid sh -c ". '$MODDIR/bin/bg-lib.sh'; smart_clear" >/dev/null 2>&1 < /dev/null &
+  logi "smart_set no effect (cur=$CUR status=$STATUS) → 回滚停充位"
   # 只有"本机根本没有 smart_chg"时才退到 input_suspend。
   # 有 smart_chg 但这次没停住，说明是阈值没到/驱动还在协商，绝不能用断充兜底
   # （断充会让手机转吃电池，UI 上就是"未插电、0W"，v1.2 初版踩过这个坑）。
@@ -217,13 +222,12 @@ next_interval() {
   fi
   # 已「本次退出」：不旁路，也没必要盯着阈值，走两倍周期
   if [ -f "$DATA_DIR/.pause" ]; then IV=$((_p * 2)); return; fi
-  # 已在旁路中：停充位是驱动级自保持，状态基本不变，用两倍周期（120→240）省电。
+  # 已在旁路中：用 1× 正常周期（用户 2026-12-03 要求，原先 2× 会让拔线/阈值变动响应慢一倍）。
   # 注意这时候 LEVEL 通常正好等于 THRESHOLD_ON，_d=0 还会命中下面的快档窗口，
-  # 所以必须先判 BP，否则旁路期间会一直按 12 秒醒着。
+  # 所以必须先判 BP，否则旁路期间会一直按快档醒着。
   if [ "$BP" = "1" ]; then
     if [ "$MODE" != "force_on" ]; then _d=$(( THRESHOLD_ON - LEVEL )); fi
-    # 同理：没有 watch 时，拔电只能靠巡检发现，别睡两倍周期
-    if [ "${WATCH:-1}" = "1" ]; then IV=$((_p * 2)); else IV=$_p; fi
+    IV=$_p
     return
   fi
   if [ "$MODE" != "force_on" ]; then

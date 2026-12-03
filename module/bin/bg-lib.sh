@@ -325,10 +325,25 @@ app_in_foreground() {
 
 wake_app() {
   _act=${1:-io.github.mibypasscharge.CHECK}
+  _force=${2:-}
   (
-    # MIUI Greezer 会冻结 cached 进程并丢弃发给它的广播。
-    # 顺序很重要：先 kill，等进程真的消失，再发广播 —— 否则广播抢在退出前发出，照样被丢。
-    # 但**前台不能 kill**：那正是用户看着的界面，杀掉就是"闪退"。
+    # daemon 一轮里 ONCH 变化 + write_bp 各调一次 wake_app，并发 am kill/broadcast
+    # 会互相打架（一个 kill 掉另一个刚拉起的进程）导致通知不出。
+    # 用 mkdir 做原子锁（toybox 的 flock 对子 shell fd 会报 Bad file descriptor）。
+    _lock="$DATA_DIR/.wake.lockdir"
+    mkdir "$_lock" 2>/dev/null || exit 0
+    # 3 秒内已唤醒过就合并掉重复请求
+    _now=$(date +%s 2>/dev/null)
+    _last=$(cat "$DATA_DIR/.wake_at" 2>/dev/null)
+    case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
+    # force（状态真变了）跳过去重：否则"插电→BP ON"两次 CHECK 里第二次被吞，
+    # App 只看到旧状态（旁路已关闭），之后没有广播再来纠正。
+    if [ "$_force" != "force" ] && [ $((_now - _last)) -lt 3 ] 2>/dev/null; then
+      rmdir "$_lock" 2>/dev/null
+      exit 0
+    fi
+    echo "$_now" > "$DATA_DIR/.wake_at" 2>/dev/null
+    # 前台不 kill（避免闪退）；后台先 kill 再广播，绕开 Greezer 冻结丢广播
     if ! app_in_foreground; then
       am kill io.github.mibypasscharge >/dev/null 2>&1
       _i=0
@@ -339,6 +354,7 @@ wake_app() {
       done
     fi
     am broadcast -a "$_act" -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
+    rmdir "$_lock" 2>/dev/null
   ) &
 }
 
@@ -346,11 +362,20 @@ wake_app() {
 # 前台不动（用户正看着），只在后台 cached 状态才杀。
 reap_app() {
   (
+    # 前端用户正看着时不杀（避免闪退）；但之后退到后台就没人再触发 reap，
+    # 所以延迟 30 秒补查一次：那会儿已在前台就放弃，退到后台就补杀。
+    _kill_bg() {
+      app_in_foreground && return 1     # 1 = 没杀（前台）
+      for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
+        kill -9 "$_p" 2>/dev/null
+      done
+      return 0                           # 0 = 已杀（或本来就没进程）
+    }
     sleep 2
-    app_in_foreground && return 0
-    for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
-      kill -9 "$_p" 2>/dev/null
-    done
+    _kill_bg && return 0
+    # 上面没杀成（当时在前台）：30 秒后再看一眼，退到后台就补杀
+    sleep 30
+    _kill_bg
   ) &
 }
 
@@ -361,7 +386,7 @@ write_bp() {
   # 状态变化时通知壳 App 刷新卡片（后台跑，不阻塞守护）。
   # 只有装了 io.github.mibypasscharge 才有意义，没装就是一次快速失败的 am。
   if [ "$_old" != "$1" ]; then
-    wake_app
+    wake_app io.github.mibypasscharge.CHECK force
   fi
 }
 
