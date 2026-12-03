@@ -76,7 +76,7 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 充电中：![充电中通知](docs/screenshots/notification-off.jpg)
 
 **控制中心磁贴**（v1.9 起，需安装内置壳 App）：下拉磁贴显示旁路图标，点击切换，等效控制总开关；长按进 APP。
-<img src="docs/screenshots/tile.jpg" alt="磁贴图标" width="60">
+<img src="docs/screenshots/tile.jpg" alt="磁贴图标" width="100">
 
 ## 更新日志
 
