@@ -67,7 +67,7 @@
     <div class="row">
       <div class="rowtext">
         <div class="k">旁路供电</div>
-        <div class="d" id="swDesc">开：充到设定电量就停；关：完全不管，正常充电</div>
+        <div class="d" id="swDesc">开：充到设定电量开启旁路；关：正常充电</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="enabled" checked>
@@ -76,8 +76,8 @@
     </div>
     <div class="row" style="margin-top:16px">
       <div class="rowtext">
-        <div class="k">充到多少停</div>
-        <div class="d">插电后充到该电量就停，低于它自动恢复</div>
+        <div class="k">充到多少开启</div>
+        <div class="d">插电后充到该电量就开启旁路，低于它自动恢复</div>
       </div>
       <div class="stepper">
         <button class="step" id="thMinus" type="button">−</button>
@@ -88,14 +88,14 @@
     <div class="btns" style="margin-top:18px">
       <button class="btn primary" id="btnToggle">立即旁路</button>
     </div>
-    <p class="hint" id="btnHint">点一下 = 立即旁路，再点一下 = 恢复自动。停充/恢复由充电驱动执行，可能延迟几秒。</p>
+    <p class="hint" id="btnHint">点一下立即旁路，再点一下恢复自动。停充/恢复由充电驱动执行，可能存在延迟</p>
   </section>
 
   <section class="card">
     <div class="row">
       <div class="rowtext">
         <div class="k">状态通知</div>
-        <div class="d" id="notifyDesc">开：插电时常驻一张卡片，可直接开关旁路；建议同时打开「插拔即时响应」</div>
+        <div class="d" id="notifyDesc">开：插电时常驻通知（需安装APP）；建议打开「插拔即时响应」，否则通知可能出现延迟</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="notifyOn" checked>
@@ -126,17 +126,18 @@
     <div class="row" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">通知模式</div>
-        <div class="d" id="notifyModeDesc">模式一：插电总显示「自动旁路生效中」，点关闭=本次不旁路、拔电恢复；模式二：按实际旁路状态显示</div>
+        <div class="d" id="notifyModeDesc">模式一：按钮临时取消/恢复自动旁路
+模式二：按钮临时取消/恢复旁路状态</div>
       </div>
       <select id="notifyModeSel" class="modesel">
-        <option value="1">模式一 · 自动</option>
-        <option value="2">模式二 · 实际</option>
+        <option value="1">模式一</option>
+        <option value="2">模式二</option>
       </select>
     </div>
     <div class="row" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">深睡计时修正</div>
-        <div class="d" id="boottimeDesc">开：长睡按 /proc/uptime 核对墙钟，避免睡眠把巡检间隔拉长（v1.8.4 默认开）</div>
+        <div class="d" id="boottimeDesc">开：长睡核对墙钟，避免睡眠把巡检间隔拉到过长</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="boottimeOn" checked>
@@ -347,11 +348,11 @@ window.__BG_VER__ = "1.9";
     $('thMinus').disabled = !en;
     $('thPlus').disabled = !en;
     $('swDesc').textContent = en
-      ? '开：充到设定电量就停；关：完全不管，正常充电'
+      ? '开：充到设定电量开启旁路；关：正常充电'
       : '已关闭：不会停充，插多少充多少';
 
     $('nodeText').textContent = ((state.BACKEND || conf.BACKEND) === 'input_suspend')
-      ? 'input_suspend（断充）' : 'smart_chg（官方位）';
+      ? 'input_suspend（断充）' : 'smart_chg';
 
     /* 守护存活看 bg-ctl 给的 DAEMON 标志（读 /proc/<pid>/cmdline 认命令行），
        不用 TS 时间差——status 是实时生成的，TS 永远等于现在，判不出死活。
@@ -388,9 +389,9 @@ window.__BG_VER__ = "1.9";
     $('boottimeOn').checked = String(vconf.BOOTTIME !== undefined ? vconf.BOOTTIME : '1') !== '0';
     $('notifyDesc').textContent = notifyOnCfg
       ? (String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0'
-          ? '开：插电时常驻卡片，可直接开关旁路'
-          : '开：插电时常驻卡片；建议打开「插拔即时响应」，否则快速拔插后通知可能不恢复')
-      : '关：不弹通知（需装 App 才生效）';
+          ? '开：插电时常驻通知，可临时开关旁路'
+          : '开：插电时常驻通知（需安装APP）；建议打开「插拔即时响应」，否则通知可能出现延迟')
+      : '关：不弹通知';
     /* 问题4：刚点开 watch 时它是 setsid 异步启动，status 还没反映出来，
        旧代码立刻判成"启动失败"橙色警告，几秒后又自己消失（闪一下）。
        现在：宽限期内显示中性的"启动中…"，确认超时仍没起来才提示失败。 */
