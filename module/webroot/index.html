@@ -88,7 +88,6 @@
     <div class="btns" style="margin-top:18px">
       <button class="btn primary" id="btnToggle">立即旁路</button>
     </div>
-    <p class="hint" id="btnHint">点一下立即旁路，再点一下恢复自动。停充/恢复由充电驱动执行，可能存在延迟</p>
   </section>
 
   <section class="card">
@@ -101,6 +100,16 @@
         <input type="checkbox" id="notifyOn" checked>
         <span class="track"></span>
       </label>
+    </div>
+    <div class="row" id="notifyModeRow" style="margin-top:14px">
+      <div class="rowtext">
+        <div class="k">通知模式</div>
+        <div class="d" id="notifyModeDesc">模式一：按钮临时取消/恢复自动旁路<br>模式二：按钮临时取消/恢复旁路状态</div>
+      </div>
+      <select id="notifyModeSel" class="modesel">
+        <option value="1">模式一</option>
+        <option value="2">模式二</option>
+      </select>
     </div>
     <div class="row" style="margin-top:14px">
       <div class="rowtext">
@@ -125,19 +134,8 @@
     </div>
     <div class="row" style="margin-top:14px">
       <div class="rowtext">
-        <div class="k">通知模式</div>
-        <div class="d" id="notifyModeDesc">模式一：按钮临时取消/恢复自动旁路
-模式二：按钮临时取消/恢复旁路状态</div>
-      </div>
-      <select id="notifyModeSel" class="modesel">
-        <option value="1">模式一</option>
-        <option value="2">模式二</option>
-      </select>
-    </div>
-    <div class="row" style="margin-top:14px">
-      <div class="rowtext">
         <div class="k">深睡计时修正</div>
-        <div class="d" id="boottimeDesc">开：长睡核对墙钟，避免睡眠把巡检间隔拉到过长</div>
+        <div class="d" id="boottimeDesc">开：长睡核对墙钟，缓解睡眠把巡检间隔拉到过长</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="boottimeOn" checked>
@@ -392,6 +390,8 @@ window.__BG_VER__ = "1.9";
           ? '开：插电时常驻通知，可临时开关旁路'
           : '开：插电时常驻通知（需安装APP）；建议打开「插拔即时响应」，否则通知可能出现延迟')
       : '关：不弹通知';
+    /* 通知关掉时隐藏「通知模式」行（模式随通知走，独立显示没意义） */
+    $('notifyModeRow').style.display = notifyOnCfg ? '' : 'none';
     /* 问题4：刚点开 watch 时它是 setsid 异步启动，status 还没反映出来，
        旧代码立刻判成"启动失败"橙色警告，几秒后又自己消失（闪一下）。
        现在：宽限期内显示中性的"启动中…"，确认超时仍没起来才提示失败。 */
