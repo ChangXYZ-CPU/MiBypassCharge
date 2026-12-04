@@ -587,7 +587,7 @@ window.__BG_VER__ = "1.9";
             delete pendingConf.NOTIFY_MODE;
             return loadConf();
           }
-          toast('通知模式已切换为模式' + v);
+          toast('通知模式已切换为模式' + (v === '1' ? '一' : '二'));
           return loadConf().then(function () {
             conf.NOTIFY_MODE = String(v);
             delete pendingConf.NOTIFY_MODE;

@@ -249,12 +249,12 @@ pre#log{
 
 /* 通知模式下拉 */
 .modesel{
-  flex:0 0 auto;max-width:44%;height:34px;padding:0 8px;
-  border:1px solid rgba(255,255,255,.18);border-radius:10px;
-  background:rgba(255,255,255,.10);color:#f2f2f7;font-size:13px;
+  flex:0 0 auto;max-width:44%;height:30px;padding:0 8px;
+  border:none;border-radius:8px;
+  background:rgba(255,255,255,.08);color:#f2f2f7;font-size:13px;
   accent-color:var(--blue);outline-color:var(--blue);
 }
-.modesel:focus{border-color:var(--blue);outline:1px solid var(--blue)}
+.modesel:focus{outline:1px solid #3b82f6}
 .modesel option{background:#1c1c1e;color:#f2f2f7}
 .modesel option:checked{background:var(--blue);color:#fff}
 
