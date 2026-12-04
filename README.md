@@ -76,10 +76,6 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 **状态通知**（v1.9 起，需安装内置壳 App）：常驻卡片显示「旁路中/充电中 + 设定电量」，带「停止/开启」按钮，临时切换不改变配置。
 点通知可打开 WebUI。
 
-旁路中：![旁路中通知](docs/screenshots/notification-on.jpg)
-
-充电中：![充电中通知](docs/screenshots/notification-off.jpg)
-
 **控制中心磁贴**（v1.9 起，需安装内置壳 App）：下拉磁贴显示旁路图标，点击切换，等效控制总开关；长按进 APP。
 
 ## 更新日志
