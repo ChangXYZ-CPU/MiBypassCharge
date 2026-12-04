@@ -11,8 +11,8 @@ if [ -f "$MODPATH/module.prop" ]; then
   [ -n "$_v" ] && ui_print "   $_v"
 fi
 ui_print " "
-ui_print "  本模块附带一个壳 App（仅用于状态通知）"
-ui_print "  不装则无通知功能，旁路本身不受影响"
+ui_print "  本模块附带一个壳 App（状态通知 + 控制中心磁贴都依赖它）"
+ui_print "  不装则无通知、无磁贴，旁路本身不受影响"
 ui_print " "
 
 # 询问是否安装壳 App：音量上=确认安装，音量下=取消（不装）

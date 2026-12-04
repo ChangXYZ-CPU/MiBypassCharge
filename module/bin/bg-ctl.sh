@@ -192,10 +192,12 @@ case "$cmd" in
         set_key "$k" "$v"; load_conf; reconcile
         echo "OK"
         ;;
-      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY)
+      POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY|NOTIFY_MODE)
         set_key "$k" "$v"; load_conf
-        # 通知开关要立刻生效：唤醒 App 按新配置重画（关=撤，开=补）
-        [ "$k" = "NOTIFY" ] && wake_app io.github.mibypasscharge.CHECK
+        # 通知开关 / 通知模式要立刻生效：唤醒 App 按新配置重画
+        case "$k" in
+          NOTIFY|NOTIFY_MODE) wake_app io.github.mibypasscharge.CHECK ;;
+        esac
         echo "OK"
         ;;
 

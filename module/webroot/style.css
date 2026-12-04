@@ -247,6 +247,14 @@ pre#log{
 .thnum::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .thnum:focus{outline:1px solid #3b82f6}
 
+/* 通知模式下拉 */
+.modesel{
+  flex:0 0 auto;max-width:44%;height:34px;padding:0 8px;
+  border:1px solid rgba(255,255,255,.18);border-radius:10px;
+  background:rgba(255,255,255,.10);color:#f2f2f7;font-size:13px;
+}
+.modesel option{background:#1c1c1e;color:#f2f2f7}
+
 /* 阈值步进器：− 数字 + */
 .stepper{display:flex;align-items:center;gap:8px}
 .step{

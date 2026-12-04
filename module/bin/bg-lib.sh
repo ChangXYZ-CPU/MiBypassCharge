@@ -40,7 +40,8 @@ BACKEND=smartchg
 SMART_MODE=3
 FALLBACK=1
 BOOTTIME=1
-NOTIFY=1'
+NOTIFY=1
+NOTIFY_MODE=2'
 
 [ -f "$CONF" ] || printf '%s\n' "$DEFAULT_CONF" > "$CONF"
 

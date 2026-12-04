@@ -123,6 +123,26 @@
         <button class="step" id="pollPlus" type="button">+</button>
       </div>
     </div>
+    <div class="row" style="margin-top:14px">
+      <div class="rowtext">
+        <div class="k">通知模式</div>
+        <div class="d" id="notifyModeDesc">模式一：插电总显示「自动旁路生效中」，点关闭=本次不旁路、拔电恢复；模式二：按实际旁路状态显示</div>
+      </div>
+      <select id="notifyModeSel" class="modesel">
+        <option value="1">模式一 · 自动</option>
+        <option value="2">模式二 · 实际</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <div class="rowtext">
+        <div class="k">深睡计时修正</div>
+        <div class="d" id="boottimeDesc">开：长睡按 /proc/uptime 核对墙钟，避免睡眠把巡检间隔拉长（v1.8.4 默认开）</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="boottimeOn" checked>
+        <span class="track"></span>
+      </label>
+    </div>
   </section>
 
 <section class="card info">
@@ -363,6 +383,9 @@ window.__BG_VER__ = "1.9";
     $('enabled').checked = String(enabledWant) !== '0';
     $('watchOn').checked = String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0';
     $('notifyOn').checked = String(vconf.NOTIFY !== undefined ? vconf.NOTIFY : '1') !== '0';
+    /* v1.9 新增：通知模式（默认 2）与深睡计时修正（默认 1） */
+    $('notifyModeSel').value = String(vconf.NOTIFY_MODE !== undefined ? vconf.NOTIFY_MODE : '2');
+    $('boottimeOn').checked = String(vconf.BOOTTIME !== undefined ? vconf.BOOTTIME : '1') !== '0';
     $('notifyDesc').textContent = notifyOnCfg
       ? (String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0'
           ? '开：插电时常驻卡片，可直接开关旁路'
@@ -544,6 +567,52 @@ window.__BG_VER__ = "1.9";
           return loadConf().then(function () {
             conf.NOTIFY = String(v);
             delete pendingConf.NOTIFY;
+            render();
+          });
+        });
+      });
+    });
+
+    /* 通知模式（模式一/模式二） */
+    $('notifyModeSel').addEventListener('change', function () {
+      var v = this.value;
+      pendingConf.NOTIFY_MODE = String(v);
+      render();
+      nextFrame(function () {
+        sh(CTL + ' set NOTIFY_MODE ' + v).then(function (r) {
+          var t = (r || '').trim();
+          if (/^ERR/.test(t)) {
+            toast(t.slice(4) || '设置失败', true);
+            delete pendingConf.NOTIFY_MODE;
+            return loadConf();
+          }
+          toast('通知模式已切换为模式' + v);
+          return loadConf().then(function () {
+            conf.NOTIFY_MODE = String(v);
+            delete pendingConf.NOTIFY_MODE;
+            render();
+          });
+        });
+      });
+    });
+
+    /* 深睡计时修正（v1.8.4 BOOTTIME） */
+    $('boottimeOn').addEventListener('change', function () {
+      var v = this.checked ? 1 : 0;
+      pendingConf.BOOTTIME = String(v);
+      render();
+      nextFrame(function () {
+        sh(CTL + ' set BOOTTIME ' + v).then(function (r) {
+          var t = (r || '').trim();
+          if (/^ERR/.test(t)) {
+            toast(t.slice(4) || '设置失败', true);
+            delete pendingConf.BOOTTIME;
+            return loadConf();
+          }
+          toast('深睡计时修正已' + (v ? '开启' : '关闭'));
+          return loadConf().then(function () {
+            conf.BOOTTIME = String(v);
+            delete pendingConf.BOOTTIME;
             render();
           });
         });
