@@ -6,3 +6,6 @@ release/
 !docs/screenshots/*.jpg
 .DS_Store
 Thumbs.db
+
+# 本地文案微调清单（不进仓库）
+文案清单.md
