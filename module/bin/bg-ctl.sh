@@ -238,6 +238,8 @@ case "$cmd" in
       i=$((i + 1))
     done
     logi "ctl on level=$lvl stopped=$ok cur=$CUR"
+    # UI「立即旁路」后立刻刷新通知（bp 可能没变化，write_bp 不会触发）
+    wake_app io.github.mibypasscharge.CHECK force
     if [ "$ok" = "1" ]; then echo "OK"; else echo "OK|已下发，等待电池停充（当前 ${CUR}µA）"; fi
     exit 0
     ;;
@@ -250,6 +252,8 @@ case "$cmd" in
     load_conf
     reconcile
     batt_info
+    # UI「恢复自动」后立刻刷新通知（MODE 变化不改 bp，没人会通知 App）
+    wake_app io.github.mibypasscharge.CHECK force
     echo "OK"
     ;;
 
