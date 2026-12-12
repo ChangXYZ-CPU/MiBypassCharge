@@ -257,6 +257,22 @@ case "$cmd" in
     echo "OK"
     ;;
 
+  pps)
+    # v1.9.2 手动触发「公版 PPS」：仅充电时可点，写 pd_verifed=1 后断电握手 1 秒，
+    # 强制 PD 重新协商走公版 PPS。一次性动作，无自动逻辑、无重试。
+    if ! on_charger; then
+      echo "ERR|未插电，无法启用公版 PPS"
+      exit 1
+    fi
+    [ -w "$QB/pd_verifed" ] || { echo "ERR|设备不支持 pd_verifed 节点"; exit 1; }
+    echo 1 > "$QB/pd_verifed" 2>/dev/null
+    echo 1 > "$QB/input_suspend" 2>/dev/null
+    sleep 1
+    echo 0 > "$QB/input_suspend" 2>/dev/null
+    echo "$(date '+%m-%d %H:%M:%S') manual pps: pd_verifed=$(cat "$QB/pd_verifed" 2>/dev/null) vbus=$(cat "$PS/usb/voltage_now" 2>/dev/null)" >> "$DATA_DIR/pps_manual.log" 2>/dev/null
+    echo "OK|已触发公版 PPS 重协商"
+    ;;
+
   boot)
     # 开机入口：ENABLED=0 时什么都不起（彻底省电），否则拉起完整链路
     if [ "$ENABLED" != "1" ]; then

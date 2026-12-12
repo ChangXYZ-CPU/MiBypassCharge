@@ -88,6 +88,9 @@
     <div class="btns" style="margin-top:18px">
       <button class="btn primary" id="btnToggle">立即旁路</button>
     </div>
+    <div class="btns" style="margin-top:10px">
+      <button class="btn" id="btnPps" disabled>启用公版 PPS（仅充电时）</button>
+    </div>
   </section>
 
   <section class="card">
@@ -341,6 +344,7 @@ window.__BG_VER__ = "1.9";
     btn.textContent = manual ? '恢复自动' : '立即旁路';
     btn.classList.toggle('primary', !manual);
     btn.disabled = !plugged || !en;
+    $('btnPps').disabled = !plugged;                /* v1.9.2 手动 PPS：仅充电时可点 */
 
     $('thNum').disabled = !en;
     $('thMinus').disabled = !en;
@@ -510,8 +514,26 @@ window.__BG_VER__ = "1.9";
     });
   }
 
+  function doPps() {
+    var btn = $('btnPps');
+    var old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '正在重协商…';
+    sh(CTL + ' pps').then(function (r) {
+      var t = (r || '').trim();
+      if (/^ERR/.test(t)) {
+        toast(t.slice(4) || '触发失败', true);
+      } else {
+        toast('已触发公版 PPS 重协商');
+      }
+      btn.textContent = old;
+      render();
+    });
+  }
+
   function bind() {
     $('btnToggle').addEventListener('click', doToggle);
+    $('btnPps').addEventListener('click', doPps);
     $('btnLog').addEventListener('click', loadLog);
 
     $('enabled').addEventListener('change', function () {
