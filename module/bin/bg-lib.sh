@@ -28,6 +28,7 @@ QB=$SYS/sys/class/qcom-battery
 PS=$SYS/sys/class/power_supply
 SMART_CHG=$QB/smart_chg
 INPUT_SUSPEND=$QB/input_suspend
+PD_VERIFIED=$QB/pd_verifed          # v1.9.2 公版 PPS 预置标志
 
 DEFAULT_CONF='ENABLED=1
 MODE=auto
@@ -416,6 +417,7 @@ print_state() {
   echo "ENABLED=$ENABLED"
   echo "ON_CHARGER=$ONCH"
   echo "BACKEND=$BACKEND"
+  echo "PD_VERIFIED=$(cat "$PD_VERIFIED" 2>/dev/null || echo 0)"
   [ "$1" = "ts" ] && echo "TS=$(date +%s)"
   return 0
 }

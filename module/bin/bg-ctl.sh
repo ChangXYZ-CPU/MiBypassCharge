@@ -258,23 +258,17 @@ case "$cmd" in
     ;;
 
   pps)
-    # v1.9.2 手动触发「公版 PPS」：仅充电时可点，写 pd_verifed=1 后短断 0.3 秒，
-    # 强制 PD 重新协商走公版 PPS。断太久(>=1秒)端口会超时关闭，0.3 秒实测稳。
-    if ! on_charger; then
-      echo "ERR|未插电，无法启用公版 PPS"
+    # v1.9.2 预置公版 PPS：插电前写 pd_verifed=1，让下次 PD 握手走公版 PPS。
+    # 只在未插电时允许（插电后标志会被驱动锁定/协商已完成，写了也没用）。
+    [ -w "$QB/pd_verifed" ] || { echo "ERR|设备不支持 pd_verifed 节点"; exit 1; }
+    if on_charger; then
+      echo "ERR|请先拔电再启用"
       exit 1
     fi
-    [ -w "$QB/pd_verifed" ] || { echo "ERR|设备不支持 pd_verifed 节点"; exit 1; }
     echo 1 > "$QB/pd_verifed" 2>/dev/null
-    logi "PPS-TRACE begin pd=$(cat $QB/pd_verifed 2>/dev/null) online=$(cat $PS/usb/online 2>/dev/null) vbus=$(cat $PS/usb/voltage_now 2>/dev/null)"
-    # 短促断充约 0.3 秒即可触发 PD 重协商；断太久(≥1秒)端口会超时关闭(online=0)。
-    # 同步执行，不用 setsid —— 实测 setsid 会把实际断电拉长导致失败。
-    echo 1 > "$QB/input_suspend" 2>/dev/null
-    sleep 0.3
-    echo 0 > "$QB/input_suspend" 2>/dev/null
-    logi "PPS-TRACE restored online=$(cat $PS/usb/online 2>/dev/null) vbus=$(cat $PS/usb/voltage_now 2>/dev/null)"
-    echo "$(date '+%m-%d %H:%M:%S') manual pps: triggered pd_verifed=1 vbus=$(cat "$PS/usb/voltage_now" 2>/dev/null)" >> "$DATA_DIR/pps_manual.log" 2>/dev/null
-    echo "OK|已触发公版 PPS 重协商"
+    logi "PPS preset: pd_verifed=$(cat "$QB/pd_verifed" 2>/dev/null) (unplugged)"
+    echo "$(date '+%m-%d %H:%M:%S') preset pd_verifed=1 (unplugged)" >> "$DATA_DIR/pps_manual.log" 2>/dev/null
+    echo "OK|已预置，插电后生效"
     ;;
 
   boot)
