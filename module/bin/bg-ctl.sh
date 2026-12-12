@@ -258,17 +258,18 @@ case "$cmd" in
     ;;
 
   pps)
-    # v1.9.2 预置公版 PPS：插电前写 pd_verifed=1，让下次 PD 握手走公版 PPS。
-    # 只在未插电时允许（插电后标志会被驱动锁定/协商已完成，写了也没用）。
+    # v1.9.2 插电前预置公版 PPS：未插电时可反复切换(写1启用/写0退出)，插电后锁死。
     [ -w "$QB/pd_verifed" ] || { echo "ERR|设备不支持 pd_verifed 节点"; exit 1; }
     if on_charger; then
-      echo "ERR|请先拔电再启用"
+      echo "ERR|充电中不可更改，请先拔电"
       exit 1
     fi
-    echo 1 > "$QB/pd_verifed" 2>/dev/null
-    logi "PPS preset: pd_verifed=$(cat "$QB/pd_verifed" 2>/dev/null) (unplugged)"
-    echo "$(date '+%m-%d %H:%M:%S') preset pd_verifed=1 (unplugged)" >> "$DATA_DIR/pps_manual.log" 2>/dev/null
-    echo "OK|已预置，插电后生效"
+    _old=$(cat "$QB/pd_verifed" 2>/dev/null)
+    case "$_old" in 1) _new=0; _msg="已退出公版 PPS" ;; *) _new=1; _msg="已预置，插电后生效" ;; esac
+    echo "$_new" > "$QB/pd_verifed" 2>/dev/null
+    logi "PPS preset toggle: $_old -> $_new (unplugged)"
+    echo "$(date '+%m-%d %H:%M:%S') preset toggle $_old->$_new (unplugged)" >> "$DATA_DIR/pps_manual.log" 2>/dev/null
+    echo "OK|$_msg"
     ;;
 
   boot)

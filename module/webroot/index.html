@@ -87,9 +87,7 @@
     </div>
     <div class="btns" style="margin-top:18px">
       <button class="btn primary" id="btnToggle">立即旁路</button>
-    </div>
-    <div class="btns" style="margin-top:10px">
-      <button class="btn" id="btnPps" disabled>启用公版 PPS</button>
+      <button class="btn green" id="btnPps" disabled>启用公版 PPS</button>
     </div>
   </section>
 
@@ -346,8 +344,9 @@ window.__BG_VER__ = "1.9";
     btn.classList.toggle('primary', !manual);
     btn.disabled = !plugged || !en;
     var ppsOn = String(state.PD_VERIFIED || '0') === '1';
-    $('btnPps').disabled = plugged || ppsOn;         /* 插电前才可点；已启用则灰 */
-    $('btnPps').textContent = ppsOn ? '已启用 PPS' : '启用公版 PPS';
+    $('btnPps').disabled = plugged;                  /* 仅插电后锁死；拔电态可随时切换 */
+    $('btnPps').textContent = ppsOn ? '退出公版 PPS' : '启用公版 PPS';
+    $('btnPps').classList.toggle('green', !ppsOn);  /* 未启用绿色 */
 
     $('thNum').disabled = !en;
     $('thMinus').disabled = !en;
@@ -521,9 +520,9 @@ window.__BG_VER__ = "1.9";
     sh(CTL + ' pps').then(function (r) {
       var t = (r || '').trim();
       if (/^ERR/.test(t)) {
-        toast(t.slice(4) || '启用失败', true);
+        toast(t.slice(4) || '操作失败', true);
       } else {
-        toast('已启用，下次插电生效');
+        toast(t.slice(3) || '已切换');
       }
       return loadState();
     }).then(render);
