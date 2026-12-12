@@ -184,6 +184,8 @@ window.__BG_VER__ = "1.9";
   var daemonGraceUntil = 0;  /* 操作总开关后的守护启动宽限期截止时间戳 */
   var daemonMiss = 0;        /* 连续检测到"该在跑却不在"的次数，用于自动自愈 */
   var lastBootTry = 0;       /* 上次自动拉起的时间戳，做限流 */
+  var ppsDone = false;       /* 本次插电已点过 PPS：按钮保持虚化，拔电后重置 */
+  var lastPlugged = false;   /* 上一帧插电状态，用于检测拔电沿 */
   var pendingConf = {};      /* 乐观更新：已点击但后端未确认的配置，优先于 conf/state */
   var enabledIntent = null;  /* 用户刚点击的总开关目标值（'0'/'1'）。
                                 配置回读存在"写完还没落盘、读到旧值"的窗口，
@@ -268,6 +270,8 @@ window.__BG_VER__ = "1.9";
     var lv = Math.max(0, Math.min(100, num(state.LEVEL, 0)));
     var bpFlag = state.BP === '1';
     var plugged = state.ON_CHARGER === '1';
+    if (lastPlugged && !plugged) ppsDone = false;   /* 拔电：重置 PPS 按钮，下次插电可再点 */
+    lastPlugged = plugged;
     var charging = /Charging/i.test(state.STATUS || '');
     /* 只认电流：停充=电流≈0。BP 只是个记账标志，驱动补电时它会短暂失真 */
     var stopped = Math.abs(num(state.CUR, 0)) < 120000;
@@ -344,7 +348,8 @@ window.__BG_VER__ = "1.9";
     btn.textContent = manual ? '恢复自动' : '立即旁路';
     btn.classList.toggle('primary', !manual);
     btn.disabled = !plugged || !en;
-    $('btnPps').disabled = !plugged;                /* v1.9.2 手动 PPS：仅充电时可点 */
+    $('btnPps').disabled = !plugged || ppsDone;      /* v1.9.2：仅充电时可点，点过本次锁住 */
+    $('btnPps').textContent = ppsDone ? '已启用 PPS' : '启用公版 PPS（仅充电时）';
 
     $('thNum').disabled = !en;
     $('thMinus').disabled = !en;
@@ -523,11 +528,13 @@ window.__BG_VER__ = "1.9";
       var t = (r || '').trim();
       if (/^ERR/.test(t)) {
         toast(t.slice(4) || '触发失败', true);
+        btn.textContent = old;
+        render();
       } else {
-        toast('已触发公版 PPS 重协商');
+        ppsDone = true;                 /* 成功：保持虚化，文案由 render 改成已完成 */
+        toast('已启用公版 PPS');
+        render();
       }
-      btn.textContent = old;
-      render();
     });
   }
 
