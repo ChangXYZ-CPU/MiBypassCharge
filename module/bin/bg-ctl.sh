@@ -210,9 +210,10 @@ case "$cmd" in
       exit 1
     fi
     write_bp 1
-    # 只做 3 秒快速确认，确认不到也算"指令已下发"（PD 重协商本来就要几秒）
+    # 最多等 15 秒确认停充；PD 重协商/驱动生效可能要十几秒，3 秒不够。
+    # 确认不到也算"指令已下发"，由 WebUI 每 3 秒轮询继续看实际电流。
     i=0; ok=0
-    while [ "$i" -lt 3 ]; do
+    while [ "$i" -lt 15 ]; do
       sleep 1; batt_info
       if is_stopped; then ok=1; break; fi
       i=$((i + 1))
