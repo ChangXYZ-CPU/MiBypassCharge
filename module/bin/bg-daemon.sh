@@ -371,6 +371,13 @@ while true; do
     logi "status -> $STATUS level=$LEVEL cur=$CUR"
   fi
 
+  # 通知自愈：MIUI 划后台会连 App 进程带通知一起清掉。
+  # 每轮轮询"顺便"查一次（不另加计数），插电 + NOTIFY 开着但通知 id=1001 不在 → 广播重发。
+  if [ "$NOTIFY" = "1" ] && [ "$ONCH" = "1" ] && ! notif_alive; then
+    logi "通知不见了 → wake_app 重发"
+    wake_app io.github.mibypasscharge.CHECK force
+  fi
+
   next_interval
   nap "$IV"
 done

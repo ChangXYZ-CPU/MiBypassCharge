@@ -368,6 +368,12 @@ wake_app() {
   ) &
 }
 
+# 通知是否还在（壳 App 的常驻通知 id=1001）。MIUI 划后台会连进程带通知一起清，
+# 用这个在守护轮询里检测，掉了就 wake_app 重发。
+notif_alive() {
+  dumpsys notification --noredact 2>/dev/null | grep -q 'io.github.mibypasscharge.*id=1001'
+}
+
 # 拔电后把 App 进程也收掉：通知已撤，留着只是占内存。
 # 前台不动（用户正看着），只在后台 cached 状态才杀。
 reap_app() {
