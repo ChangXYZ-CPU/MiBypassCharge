@@ -13,6 +13,10 @@
 #   log [n]           日志尾部
 #   restart           重启守护
 #
+# v2.0.0-beta：后台守护 / 监听 / 通知全部停用，只保留一次性写驱动节点。
+#   总开关开 = 写 smart_chg 阈值后交给驱动自行维持；关 = 两步复位恢复充电。
+#   不再拉起 bg-supervise / bg-daemon / bg-watch，也不再唤醒 App 发通知。
+#
 # v1.7.2：去掉独立的"手动充电"模式（force_off）。用户关掉旁路总开关就等价于
 #        手动充电，没必要多一个模式；按钮改成"手动旁路 ↔ 恢复自动"两态。
 
@@ -31,26 +35,25 @@ batt_info
 ONCH=0
 on_charger && ONCH=1
 
-# 改完配置后按新配置校正一次停充位，不等守护醒来。
-# 原因：mksh 在 wait 子进程时用 sigsuspend，SIGUSR1 会被屏蔽，光靠信号不可靠。
+# 改完配置后按新配置校正一次停充位。
+# v2.0.0-beta：没有守护轮询，驱动自己到点停、按自带窄迟滞补电；
+# 这里只负责把阈值/当前电量一次性写进 smart_chg（拔电时也写，驱动保持到下次插电）。
 reconcile() {
-  _bp=$(read_bp)
   if [ "$ENABLED" != "1" ]; then
     smart_clear; write_bp 0
   elif [ "$MODE" = "force_on" ]; then
-    smart_set "$LEVEL"; write_bp 1
-  elif [ "$ONCH" = "1" ]; then
-    # 按"当前电量 vs 阈值"直接裁决，不走滞回区：
-    # 把阈值调到当前电量之上，就是想继续充，得把停充位松开。
-    if [ "$LEVEL" -ge "$THRESHOLD_ON" ] 2>/dev/null; then
-      smart_set "$THRESHOLD_ON"; write_bp 1
-    elif [ "$_bp" = "1" ]; then
-      smart_clear; write_bp 0
-    fi
+    _lv=$LEVEL
+    [ -z "$_lv" ] && _lv=80
+    [ "$_lv" -lt 20 ] 2>/dev/null && _lv=20
+    [ "$_lv" -gt 100 ] 2>/dev/null && _lv=100
+    if smart_set "$_lv"; then write_bp 1; else write_bp 0; fi
+  else
+    _lv=$THRESHOLD_ON
+    [ -z "$_lv" ] && _lv=80
+    [ "$_lv" -lt 20 ] 2>/dev/null && _lv=20
+    [ "$_lv" -gt 100 ] 2>/dev/null && _lv=100
+    if smart_set "$_lv"; then write_bp 1; else write_bp 0; fi
   fi
-  # 顺手叫一下守护（能醒更好，醒不了上面已经校正过了）
-  _dpid=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
-  [ -n "$_dpid" ] && kill -USR1 "$_dpid" 2>/dev/null
 }
 
 # ---- 进程管理：关总开关时彻底停掉，零常驻、零唤醒 ----
@@ -94,28 +97,8 @@ stop_all() {
 
 # 完整启动：开机 / 重新打开总开关时用
 start_all() {
-  # 已经在跑就不重复拉
-  if [ -n "$(supervise_pids)" ]; then
-    # supervise 在，只需确保 daemon 活着（它会自己拉）
-    # 但 watch 是独立进程，可能被单独杀掉或配置刚改过，要按当前配置校正
-    if [ "${WATCH:-1}" = "1" ]; then
-      watch_start
-    else
-      watch_stop
-    fi
-    return 0
-  fi
-  # setsid 脱离本命令的进程组：bg-ctl 由 WebUI exec，退出会清掉自己 fork 的后台进程
-  setsid "$MODDIR/bin/bg-supervise.sh" >/dev/null 2>&1 < /dev/null &
-  if [ "${WATCH:-1}" = "1" ]; then
-    # 不要在这里 rm .watch.lock：那会让 watch_start 的去重失效，
-    # 每次 boot 都多起一个 watch，旧的杀不掉就堆成 4 个实例白费电。
-    # 让 watch_start 自己看锁 + cmdline 判断要不要起。
-    watch_start
-  else
-    # 配置要求关监听：清掉残留的 watch，否则关不掉会持续唤醒耗电
-    watch_stop
-  fi
+  # v2.0.0-beta：常驻链路已停用，不再拉起 supervise / daemon / watch。
+  return 0
 }
 
 # 监听器开关：关掉省 ~0.23% 单核，代价是插拔要等巡检周期才被发现
@@ -182,9 +165,9 @@ case "$cmd" in
           stop_all
           echo "OK"
         else
-          # 开总开关：拉起完整链路
+          # 开总开关：不驻留，直接把阈值写进驱动
           set_key MODE auto; MODE=auto
-          start_all
+          reconcile
           echo "OK"
         fi
         ;;
@@ -194,17 +177,14 @@ case "$cmd" in
         ;;
       POLL|CHECK_INTERVAL|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY|NOTIFY_MODE)
         set_key "$k" "$v"; load_conf
-        # 通知开关 / 通知模式要立刻生效：唤醒 App 按新配置重画
-        case "$k" in
-          NOTIFY|NOTIFY_MODE) wake_app io.github.mibypasscharge.CHECK ;;
-        esac
+        # v2.0.0-beta：通知相关配置已停用，不再唤醒 App
         echo "OK"
         ;;
 
       WATCH)
+        # v2.0.0-beta：插拔监听已停用，不再执行 watch_start/stop
         case "$v" in
-          1) set_key WATCH 1; watch_start; echo "OK" ;;
-          0) set_key WATCH 0; watch_stop;  echo "OK" ;;
+          1|0) set_key WATCH "$v"; echo "OK" ;;
           *) echo "ERR|WATCH 只能是 0 或 1"; exit 1 ;;
         esac
         ;;
@@ -238,8 +218,6 @@ case "$cmd" in
       i=$((i + 1))
     done
     logi "ctl on level=$lvl stopped=$ok cur=$CUR"
-    # UI「立即旁路」后立刻刷新通知（bp 可能没变化，write_bp 不会触发）
-    wake_app io.github.mibypasscharge.CHECK force
     if [ "$ok" = "1" ]; then echo "OK"; else echo "OK|已下发，等待电池停充（当前 ${CUR}µA）"; fi
     exit 0
     ;;
@@ -253,7 +231,6 @@ case "$cmd" in
     reconcile
     batt_info
     # UI「恢复自动」后立刻刷新通知（MODE 变化不改 bp，没人会通知 App）
-    wake_app io.github.mibypasscharge.CHECK force
     echo "OK"
     ;;
 
@@ -273,14 +250,14 @@ case "$cmd" in
     ;;
 
   boot)
-    # 开机入口：ENABLED=0 时什么都不起（彻底省电），否则拉起完整链路
+    # 开机入口（v2.0.0-beta）：只做一次性写入，不拉起任何常驻进程
+    stop_all
     if [ "$ENABLED" != "1" ]; then
       smart_clear; write_bp 0
-      stop_all          # 连残留进程一起清，保证"关了就是零占用"
       echo "OK|disabled"
       exit 0
     fi
-    start_all
+    reconcile
     echo "OK"
     ;;
 
@@ -300,15 +277,8 @@ case "$cmd" in
 
   resume)
     # 通知卡片上的「开启」：只是解除本次豁免，交回自动裁决。
-    # 注意不能走 `on`（那是 MODE=force_on 手动模式，会一直旁路、拔电也不恢复）。
     rm -f "$DATA_DIR/.pause"
-    # 让守护立刻重新裁决：只杀 daemon，supervisor 3 秒后拉起新的（同 restart 的做法）
-    DPD=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
-    case "$DPD" in
-      ''|*[!0-9]*) : ;;
-      *) kill "$DPD" 2>/dev/null ;;
-    esac
-    rm -f "$DATA_DIR/daemon.pid"
+    reconcile
     echo "OK"
     ;;
 
@@ -334,29 +304,8 @@ case "$cmd" in
     ;;
 
   restart)
-    # 不要在这里杀 supervisor 再重新起：bg-ctl 是由 WebUI exec 拉起来的短命进程，
-    # 它 fork 的后台进程会随命令结束被一起清掉，结果就是守护没了。
-    # 正确做法：supervisor 活着时只杀守护，它 3 秒后自会拉起新的。
-    SPD=$(cat "$DATA_DIR/supervisor.pid" 2>/dev/null)
-    DPD=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
-    alive=0
-    case "$SPD" in
-      ''|*[!0-9]*) : ;;
-      *)
-        [ -r "/proc/$SPD/cmdline" ] && \
-        case "$(cat "/proc/$SPD/cmdline" 2>/dev/null)" in
-          *bg-supervise.sh*) alive=1 ;;
-        esac
-        ;;
-    esac
-    if [ "$alive" = "1" ]; then
-      [ -n "$DPD" ] && kill "$DPD" 2>/dev/null
-      echo "OK"
-      exit 0
-    fi
-    # supervisor 确实不在了才重起；setsid 脱离当前进程组，避免随本命令退出被清掉
-    setsid "$MODDIR/bin/bg-supervise.sh" >/dev/null 2>&1 < /dev/null &
-    sleep 1
+    # v2.0.0-beta：没有守护可重启，改为按当前配置重新写一次驱动节点
+    reconcile
     echo "OK"
     ;;
 

@@ -36,12 +36,12 @@ THRESHOLD_ON=80
 THRESHOLD_OFF=75
 POLL=3
 CHECK_INTERVAL=30
-WATCH=1
+WATCH=0
 BACKEND=smartchg
 SMART_MODE=3
 FALLBACK=1
 BOOTTIME=1
-NOTIFY=1
+NOTIFY=0
 NOTIFY_MODE=2'
 
 [ -f "$CONF" ] || printf '%s\n' "$DEFAULT_CONF" > "$CONF"
@@ -50,7 +50,7 @@ load_conf() {
   . "$CONF" 2>/dev/null
   [ -z "$POLL" ] && POLL=3
   [ -z "$CHECK_INTERVAL" ] && CHECK_INTERVAL=30
-  [ -z "$WATCH" ] && WATCH=1
+  [ -z "$WATCH" ] && WATCH=0
   [ -z "$THRESHOLD_ON" ] && THRESHOLD_ON=80
   [ -z "$THRESHOLD_OFF" ] && THRESHOLD_OFF=70
   [ -z "$MODE" ] && MODE=auto
@@ -59,7 +59,8 @@ load_conf() {
   [ -z "$SMART_MODE" ] && SMART_MODE=3
   [ -z "$FALLBACK" ] && FALLBACK=1
   [ -z "$BOOTTIME" ] && BOOTTIME=1
-  [ -z "$NOTIFY" ] && NOTIFY=1
+  [ -z "$NOTIFY" ] && NOTIFY=0
+  [ -z "$NOTIFY_MODE" ] && NOTIFY_MODE=2
   # v1.7.2 迁移：废弃"手动充电"(force_off)，老配置归一到 auto。
   # 用户关掉旁路总开关就等价于手动充电，不需要单独模式；
   # 留着它会让"恢复自动"按钮永远回不去（老版本卡死的就是这个）。
@@ -68,6 +69,15 @@ load_conf() {
     _mig=1
   else
     _mig=0
+  fi
+  # 2.0.0-beta：后台守护/监听/通知全部停用。
+  # 旧配置里的 WATCH=1 / NOTIFY=1 强制关掉（只改一次），改之前留一份备份，
+  # 回退 1.9.2 时可从 config.conf.bak-1.9.2 还原。
+  if [ "$WATCH" != "0" ] || [ "$NOTIFY" != "0" ]; then
+    [ -f "$CONF.bak-1.9.2" ] || cp -f "$CONF" "$CONF.bak-1.9.2" 2>/dev/null
+    WATCH=0
+    NOTIFY=0
+    _mig=1
   fi
   # 老配置缺新字段时补写回去（否则界面读不到、升级后一直用默认值）
   # 缺键就补齐一次（否则 bg-ctl get 直接 cat 配置，看不到默认生效的项）。
@@ -93,6 +103,7 @@ save_conf() {
     echo "FALLBACK=$FALLBACK"
     echo "BOOTTIME=$BOOTTIME"
     echo "NOTIFY=$NOTIFY"
+    echo "NOTIFY_MODE=$NOTIFY_MODE"
   } > "$CONF"
 }
 
@@ -405,13 +416,7 @@ reap_app() {
 
 
 write_bp() {
-  _old=$(cat "$BPFILE" 2>/dev/null)
   echo "$1" > "$BPFILE" 2>/dev/null
-  # 状态变化时通知壳 App 刷新卡片（后台跑，不阻塞守护）。
-  # 只有装了 io.github.mibypasscharge 才有意义，没装就是一次快速失败的 am。
-  if [ "$_old" != "$1" ]; then
-    wake_app io.github.mibypasscharge.CHECK force
-  fi
 }
 
 # 守护是否活着：不能只看 kill -0（pid 会被复用），要认 /proc/<pid>/cmdline
@@ -443,4 +448,3 @@ print_state() {
   [ "$1" = "ts" ] && echo "TS=$(date +%s)"
   return 0
 }
-

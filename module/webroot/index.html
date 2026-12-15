@@ -77,7 +77,7 @@
     <div class="row" style="margin-top:16px">
       <div class="rowtext">
         <div class="k">充到多少开启</div>
-        <div class="d">插电后充到该电量就开启旁路，低于它自动恢复</div>
+        <div class="d">插电后充到该电量即停充；低于阈值由驱动自行补电</div>
       </div>
       <div class="stepper">
         <button class="step" id="thMinus" type="button">−</button>
@@ -92,54 +92,54 @@
   </section>
 
   <section class="card">
-    <div class="row">
+    <div class="row dim">
       <div class="rowtext">
         <div class="k">状态通知</div>
-        <div class="d" id="notifyDesc">开：插电时常驻通知（需安装APP）；建议打开「插拔即时响应」，否则通知可能出现延迟</div>
+        <div class="d" id="notifyDesc">已停用（2.0.0-beta）</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="notifyOn" checked>
+        <input type="checkbox" id="notifyOn" disabled>
         <span class="track"></span>
       </label>
     </div>
-    <div class="row" id="notifyModeRow" style="margin-top:14px">
+    <div class="row dim" id="notifyModeRow" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">通知模式</div>
-        <div class="d" id="notifyModeDesc">模式一：按钮临时退出/开启自动旁路<br>模式二：按钮临时关闭/打开旁路</div>
+        <div class="d" id="notifyModeDesc">已停用（2.0.0-beta）</div>
       </div>
-      <select id="notifyModeSel" class="modesel">
+      <select id="notifyModeSel" class="modesel" disabled>
         <option value="1">模式一</option>
         <option value="2">模式二</option>
       </select>
     </div>
-    <div class="row" style="margin-top:14px">
+    <div class="row dim" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">插拔即时响应</div>
-        <div class="d" id="watchDesc">开：插上就停，多耗约 0.2%/天；关：省电，但要等下一次巡检</div>
+        <div class="d" id="watchDesc">已停用（2.0.0-beta）</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="watchOn" checked>
+        <input type="checkbox" id="watchOn" disabled>
         <span class="track"></span>
       </label>
     </div>
-    <div class="row" style="margin-top:14px">
+    <div class="row dim" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">巡检间隔</div>
-        <div class="d">平时多久看一眼电量，越小越灵敏越费电</div>
+        <div class="d">已停用（2.0.0-beta）</div>
       </div>
       <div class="stepper">
-        <button class="step" id="pollMinus" type="button">−</button>
-        <b class="thwrap"><input id="pollNum" class="thnum" type="number" min="5" max="120" step="5" value="30" inputmode="numeric"><i>秒</i></b>
-        <button class="step" id="pollPlus" type="button">+</button>
+        <button class="step" id="pollMinus" type="button" disabled>−</button>
+        <b class="thwrap"><input id="pollNum" class="thnum" type="number" min="5" max="120" step="5" value="30" inputmode="numeric" disabled><i>秒</i></b>
+        <button class="step" id="pollPlus" type="button" disabled>+</button>
       </div>
     </div>
-    <div class="row" style="margin-top:14px">
+    <div class="row dim" style="margin-top:14px">
       <div class="rowtext">
         <div class="k">深睡计时修正</div>
-        <div class="d" id="boottimeDesc">开：长睡核对墙钟，缓解睡眠把巡检间隔拉到过长</div>
+        <div class="d" id="boottimeDesc">已停用（2.0.0-beta）</div>
       </div>
       <label class="switch">
-        <input type="checkbox" id="boottimeOn" checked>
+        <input type="checkbox" id="boottimeOn" disabled>
         <span class="track"></span>
       </label>
     </div>
@@ -158,7 +158,7 @@
   </section>
 
   <footer class="foot">
-    <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>停充优先走小米驱动的 smart_chg 官方位，失败时退 night_charging。</p>
+    <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>2.0.0-beta：停充走小米驱动 smart_chg 官方位，由驱动自行维持；后台守护、监听与通知暂已停用。</p>
   </footer>
 
 </div>
@@ -168,7 +168,7 @@
 
 <script>
 /* 旁路供电 WebUI（单文件，无外链脚本，避免 WebView 缓存旧代码） */
-window.__BG_VER__ = "1.9";
+window.__BG_VER__ = "2.0";
 (function () {
   'use strict';
 
@@ -278,23 +278,20 @@ window.__BG_VER__ = "1.9";
                     : (vconf.ENABLED === undefined ? '1' : vconf.ENABLED)) !== '0';
     var bp = bpFlag && stopped && enabledOn;
 
-    /* 状态判定顺序：有没有插电 > 是否旁路 > status
-       （旁路中 status 会滞后显示 Charging，不能拿它当充电依据） */
+    /* 状态判定顺序：有没有插电 > 是否旁路 > 是否充电
+       2.0.0-beta 只保留「充电 / 旁路」两个主状态，外加「已插电 · 未充电」中间态；
+       补电由驱动自己按窄迟滞完成，不再显示「补电中」（旁路中 status 会滞后，不能拿它当充电依据） */
     var st, pill, color;
     if (!plugged) {
       st = '未插电';
       pill = '未插电';
       color = '#4b4b55';
     } else if (bp) {
-      st = '旁路直供中';
+      st = '旁路中';
       pill = '旁路中';
       color = '#3b82f6';
-    } else if (bpFlag && charging) {
-      st = '补电中 · 到点自动停';
-      pill = '补电中';
-      color = '#30d158';
     } else if (charging) {
-      st = '正在充电';
+      st = '充电中';
       pill = '充电中';
       color = '#30d158';
     } else {
@@ -358,25 +355,9 @@ window.__BG_VER__ = "1.9";
     var bk = state.BACKEND || conf.BACKEND || 'smartchg';
     $('nodeText').textContent = bk === 'smartchg' ? 'smart_chg' : bk;  /* 配置存 smartchg，显示补下划线 */
 
-    /* 守护存活看 bg-ctl 给的 DAEMON 标志（读 /proc/<pid>/cmdline 认命令行），
-       不用 TS 时间差——status 是实时生成的，TS 永远等于现在，判不出死活。
-       注意"未响应"只在确认失败后才显示：开总开关后守护要几百 ms 才起来，
-       这段窗口里 DAEMON=0 是正常的，不该立刻报故障（旧版就是这样误报的）。 */
+    /* v2.0.0-beta：后台守护已停用，状态行固定显示 */
     var dv = $('daemonText');
-    var notifyOnCfg = String(vconf.NOTIFY !== undefined ? vconf.NOTIFY : '1') !== '0';
-    var watchOn = (state.WATCH_RUNNING === '1');
-    var watchCfg = (vconf.WATCH !== '0');
-    var daemonGraceLeft = daemonGraceUntil - Date.now();
-    if (!en) {
-      /* 总开关关闭 = 刻意全停省电，不是故障 */
-      dv.textContent = '已停止（省电）'; dv.style.color = '#8e8e93';
-    } else if (state.DAEMON === '1') {
-      dv.textContent = '运行中'; dv.style.color = '#30d158';
-    } else if (daemonGraceLeft > 0) {
-      dv.textContent = '启动中…'; dv.style.color = '#8e8e93';
-    } else {
-      dv.textContent = '未响应'; dv.style.color = '#ff9f0a';
-    }
+    dv.textContent = '已停用（2.0.0-beta）'; dv.style.color = '#8e8e93';
 
     /* 两个开关的视觉完全由"乐观值 vconf"决定，无条件同步：
        不能加 disabled 判断，否则某帧 disabled 为真时复选框停在原生旧态，
@@ -386,38 +367,17 @@ window.__BG_VER__ = "1.9";
     var enabledWant = enabledIntent !== null ? enabledIntent
                     : (vconf.ENABLED !== undefined ? vconf.ENABLED : '1');
     $('enabled').checked = String(enabledWant) !== '0';
-    $('watchOn').checked = String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0';
-    $('notifyOn').checked = String(vconf.NOTIFY !== undefined ? vconf.NOTIFY : '1') !== '0';
-    /* v1.9 新增：通知模式（默认 2）与深睡计时修正（默认 1） */
+    /* v2.0.0-beta：通知 / 监听已停用，统一画成关闭且置灰 */
+    $('watchOn').checked = false;
+    $('notifyOn').checked = false;
     $('notifyModeSel').value = String(vconf.NOTIFY_MODE !== undefined ? vconf.NOTIFY_MODE : '2');
     $('boottimeOn').checked = String(vconf.BOOTTIME !== undefined ? vconf.BOOTTIME : '1') !== '0';
-    $('notifyDesc').textContent = notifyOnCfg
-      ? (String(vconf.WATCH !== undefined ? vconf.WATCH : '1') !== '0'
-          ? '开：插电时常驻通知，可临时开关旁路'
-          : '开：插电时常驻通知（需安装APP）；建议打开「插拔即时响应」，否则通知可能出现延迟')
-      : '关：不弹通知';
-    /* 通知关掉时隐藏「通知模式」行（模式随通知走，独立显示没意义） */
-    $('notifyModeRow').style.display = notifyOnCfg ? '' : 'none';
-    /* 问题4：刚点开 watch 时它是 setsid 异步启动，status 还没反映出来，
-       旧代码立刻判成"启动失败"橙色警告，几秒后又自己消失（闪一下）。
-       现在：宽限期内显示中性的"启动中…"，确认超时仍没起来才提示失败。 */
-    var graceLeft = watchGraceUntil - Date.now();
-    if (!en) {
-      $('watchDesc').textContent = '已随总开关停止';
-      $('watchDesc').style.color = '';
-    } else if (!watchCfg) {
-      $('watchDesc').textContent = '已关闭：省约 0.2%/天，插拔要等下一次巡检';
-      $('watchDesc').style.color = '';
-    } else if (watchOn) {
-      $('watchDesc').textContent = '运行中：插拔即时响应，多耗约 0.2%/天';
-      $('watchDesc').style.color = '';
-    } else if (graceLeft > 0) {
-      $('watchDesc').textContent = '启动中…';
-      $('watchDesc').style.color = '';
-    } else {
-      $('watchDesc').textContent = '未能启动：可重启守护或重新打开此开关';
-      $('watchDesc').style.color = '#ff9f0a';
-    }
+    $('notifyDesc').textContent = '已停用（2.0.0-beta）';
+    $('notifyModeDesc').textContent = '已停用（2.0.0-beta）';
+    $('watchDesc').textContent = '已停用（2.0.0-beta）';
+    $('boottimeDesc').textContent = '已停用（2.0.0-beta）';
+    /* 通知模式行不再随通知开关隐藏，保留置灰显示 */
+    $('notifyModeRow').style.display = '';
   }
 
   /* ---------------- 拉数据 ---------------- */
@@ -439,20 +399,6 @@ window.__BG_VER__ = "1.9";
           conf.ENABLED = o.ENABLED;
         }
         render();
-        /* 自动自愈：总开关是开的、却连续 3 次（约 9 秒）查不到守护，
-           说明 supervise 那一环也断了（正常情况它 3 秒内会自己拉起 daemon）。
-           此时主动调一次 boot 把链路补齐，用户不用手动重启服务。
-           20 秒内最多触发一次，避免反复折腾。 */
-        if (o.ENABLED === '1' && o.DAEMON !== '1') {
-          daemonMiss++;
-          var now = Date.now();
-          if (daemonMiss >= 3 && now - lastBootTry > 20000) {
-            lastBootTry = now; daemonMiss = 0;
-            sh(CTL + ' boot');   /* 不阻塞 UI，下一轮 refresh 会看到结果 */
-          }
-        } else {
-          daemonMiss = 0;
-        }
       }
       else { $('stateText').textContent = txt ? '状态读取失败' : '脚本未就绪'; }
     });
@@ -563,7 +509,7 @@ window.__BG_VER__ = "1.9";
                下一帧才绘制，若同 task 内立刻弹 toast，合成到的还是中间态——
                表现为"弹完 toast 闪一下"。nextFrame 保证 DOM 已提交再弹。 */
             nextFrame(function () {
-              toast(v ? '守护已启动' : '守护已停止 · 省电中');
+              toast(v ? '旁路供电已开启' : '旁路供电已关闭');
             });
           });
         }).then(function () { refreshState(); });

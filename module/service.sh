@@ -1,8 +1,9 @@
 #!/system/bin/sh
-# service.sh — 开机拉起守护
+# service.sh — 开机一次性应用限值（2.0.0-beta）
 #
-# 守护本体交给 bg-supervise.sh 看护：它退出就重启，活着时零唤醒。
-# 原来这里是「每 30 秒 pgrep 一次」，既多一层定时唤醒，pgrep -f 还会误判。
+# v2.0.0-beta：不再拉起 bg-supervise / bg-daemon / bg-watch。
+# 这里只装壳 App、清理旧版残留进程，然后让 bg-ctl boot 把阈值写进 smart_chg 一次，
+# 之后由驱动自己到点停充、按自带窄迟滞补电。
 
 MODDIR=${0%/*}
 DATA=/data/adb/MiBypassCharge
@@ -66,6 +67,6 @@ sleep 1
 # 开机清掉上次遗留的锁（pid 会被复用，留着只会误导）
 rm -rf "$DATA/.watch.lock" 2>/dev/null
 
-# 统一交给 bg-ctl boot：ENABLED=0 时它只恢复充电、不启动任何进程（彻底省电），
-# ENABLED=1 时才拉起 supervise + daemon + watch。判断逻辑只在一处，避免两处不一致。
+# 统一交给 bg-ctl boot：ENABLED=0 时只恢复充电；ENABLED=1 时只写一次驱动节点。
+# 2.0.0-beta 两种情况都不留常驻进程。
 MODDIR="$MODDIR" sh "$MODDIR/bin/bg-ctl.sh" boot >/dev/null 2>&1
