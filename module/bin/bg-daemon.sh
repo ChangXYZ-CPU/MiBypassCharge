@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # bg-daemon.sh — 守护主循环
 #
-# 执行层是 smart_chg 掩码（驱动级停充），不是 input_suspend。
+# 执行层是 smart_chg 掩码（驱动级停充），失败退 night_charging；不用 input_suspend（硬断充非旁路）。
 # 驱动自己保持状态，所以稳态不重写；只有连续几十秒"明显在充电"才补写一次。
 #
 # 省电（v1.5+）：轮询间隔按场景自适应，不再死守 3 秒
@@ -62,8 +62,11 @@ on_exit() {
   _rc=$?
   if [ -n "$SLEEP_PID" ]; then kill "$SLEEP_PID" 2>/dev/null; fi
   if [ "$BP" = "1" ]; then
-    logi "=== daemon exit pid=$$ rc=$_rc → 复位 smart_chg ==="
-    smart_clear
+    logi "=== daemon exit pid=$$ rc=$_rc → 复位停充位(backend=$BACKEND) ==="
+    case "$BACKEND" in
+      night_charging) night_clear ;;
+      *)              smart_clear ;;
+    esac
     write_bp 0
   else
     logi "=== daemon exit pid=$$ rc=$_rc ==="
@@ -113,6 +116,9 @@ logi "=== daemon start $MODVER pid=$$ backend=$BACKEND mode=$MODE thr=$THRESHOLD
 # 重启读到的 bp_on=1 就是"假旁路" —— 界面说旁路中，实际 smart_chg=0 在快充。
 # 重启多写一次 smart_chg 没有副作用，比漏停充强得多。
 BP=0; write_bp 0
+# night_charging 是驱动级粘滞状态（跟 smart_chg 一样），上次若用它旁路中退出，
+# 节点会留 1 导致重启后"BP=0 但实际被停充"。启动无条件清一次。
+night_clear
 
 wait_stopped() {
   i=0
@@ -150,27 +156,31 @@ do_on() {
   # 阻塞守护一轮；下次 do_on 会重新写。
   setsid sh -c ". '$MODDIR/bin/bg-lib.sh'; smart_clear" >/dev/null 2>&1 < /dev/null &
   logi "smart_set no effect (cur=$CUR status=$STATUS) → 回滚停充位"
-  # 只有"本机根本没有 smart_chg"时才退到 input_suspend。
-  # 有 smart_chg 但这次没停住，说明是阈值没到/驱动还在协商，绝不能用断充兜底
-  # （断充会让手机转吃电池，UI 上就是"未插电、0W"，v1.2 初版踩过这个坑）。
-  if [ "$FALLBACK" = "1" ] && ! smart_present && [ -w "$INPUT_SUSPEND" ]; then
-    logi "fallback: input_suspend=1 (断充, 非旁路)"
-    echo 1 > "$INPUT_SUSPEND" 2>/dev/null
-    if wait_stopped "$VERIFY_ON_TRIES"; then
-      BACKEND=input_suspend
+  if [ "$FALLBACK" != "1" ]; then return 1; fi
+
+  # fallback 1：night_charging（厂商夜间充电，真旁路、电池静置）。
+  # 只在 >=80% 时试——实测 <80% 写 1 无效（一路满速充到 80 才停），
+  # 那时写入只会造成"延迟生效"，不如直接失败等下一轮。
+  if [ "$LEVEL" -ge 80 ] 2>/dev/null && night_present; then
+    if night_set && wait_stopped "$VERIFY_ON_TRIES"; then
+      BACKEND=night_charging
       save_conf
       BP=1; write_bp 1
+      logi "fallback: night_charging=1 (厂商夜间充电旁路, lv=$LEVEL)"
       return 0
     fi
-    echo 0 > "$INPUT_SUSPEND" 2>/dev/null
+    night_clear
   fi
+
+  # 不再退 input_suspend：那是硬断充（status=Discharging、手机吃电池），不是旁路，
+  # 实测体验很差。smart_chg 和 night_charging 都失败就等下一轮重试。
   return 1
 }
 
 do_off() {
   case "$BACKEND" in
-    input_suspend)
-      echo 0 > "$INPUT_SUSPEND" 2>/dev/null
+    night_charging)
+      night_clear
       BACKEND=smartchg; save_conf
       ;;
     *)
@@ -247,7 +257,13 @@ while true; do
   # KernelSU 里"禁用"模块不会跑 uninstall.sh，只能靠这里自己退出并放开充电
   if [ -f "$MODDIR/disable" ]; then
     logi "检测到 disable 标记 → 恢复充电并退出"
-    if [ "$BP" = "1" ]; then smart_clear; write_bp 0; BP=0; fi
+    if [ "$BP" = "1" ]; then
+      case "$BACKEND" in
+        night_charging) night_clear ;;
+        *)              smart_clear ;;
+      esac
+      write_bp 0; BP=0
+    fi
     break
   fi
 

@@ -27,7 +27,7 @@ mkdir -p "$DATA_DIR" 2>/dev/null
 QB=$SYS/sys/class/qcom-battery
 PS=$SYS/sys/class/power_supply
 SMART_CHG=$QB/smart_chg
-INPUT_SUSPEND=$QB/input_suspend
+NIGHT_CHARGING=$QB/night_charging
 PD_VERIFIED=$QB/pd_verifed          # v1.9.2 公版 PPS 预置标志
 
 DEFAULT_CONF='ENABLED=1
@@ -276,6 +276,14 @@ write_node() {
 }
 
 # ---------------- smart_chg 官方停充位 ----------------
+
+# night_charging — 厂商"夜间充电"开关（兼容模式旁路）。
+# 实测（K70 12-15）：写 1 在 <80% 时无效（继续满速充），到 80% 才停充；
+# 写 0 立刻恢复。是真旁路（电池静置），
+# 但阈值锁死 80%，所以只在 LEVEL>=80 时作为 smart_chg 失败后的兜底。
+night_present() { [ -w "$NIGHT_CHARGING" ]; }
+night_set()      { night_present || return 1; write_node "$NIGHT_CHARGING" 1; }
+night_clear()    { night_present || return 1; write_node "$NIGHT_CHARGING" 0; }
 
 smart_present() { [ -e "$SMART_CHG" ] && [ -w "$SMART_CHG" ]; }
 

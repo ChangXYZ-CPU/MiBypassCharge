@@ -158,7 +158,7 @@
   </section>
 
   <footer class="foot">
-    <p>基于 Redmi K70（HyperOS 2）开发。<br>停充走小米充电驱动的 smart_chg 官方位，效果以实际电流为准。</p>
+    <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>停充优先走小米驱动的 smart_chg 官方位，失败时退 night_charging。</p>
   </footer>
 
 </div>
@@ -355,8 +355,8 @@ window.__BG_VER__ = "1.9";
       ? '开：充到设定电量开启旁路；关：正常充电'
       : '已关闭：不会停充，插多少充多少';
 
-    $('nodeText').textContent = ((state.BACKEND || conf.BACKEND) === 'input_suspend')
-      ? 'input_suspend（断充）' : 'smart_chg';
+    var bk = state.BACKEND || conf.BACKEND || 'smartchg';
+    $('nodeText').textContent = bk === 'smartchg' ? 'smart_chg' : bk;  /* 配置存 smartchg，显示补下划线 */
 
     /* 守护存活看 bg-ctl 给的 DAEMON 标志（读 /proc/<pid>/cmdline 认命令行），
        不用 TS 时间差——status 是实时生成的，TS 永远等于现在，判不出死活。
