@@ -333,6 +333,14 @@ wake_app() {
     # 会互相打架（一个 kill 掉另一个刚拉起的进程）导致通知不出。
     # 用 mkdir 做原子锁（toybox 的 flock 对子 shell fd 会报 Bad file descriptor）。
     _lock="$DATA_DIR/.wake.lockdir"
+    # 自愈：子 shell 被杀会留下陈旧锁（实测卡过两天，导致所有唤醒被吞、通知不出）。
+    # 锁目录 mtime 超过 10 秒视为失效，强清后重建。
+    if [ -d "$_lock" ]; then
+      _lm=$(stat -c %Y "$_lock" 2>/dev/null)
+      case "$_lm" in ''|*[!0-9]*) _lm=0 ;; esac
+      _ln=$(date +%s 2>/dev/null)
+      if [ $((_ln - _lm)) -gt 10 ] 2>/dev/null; then rmdir "$_lock" 2>/dev/null; fi
+    fi
     mkdir "$_lock" 2>/dev/null || exit 0
     # 3 秒内已唤醒过就合并掉重复请求
     _now=$(date +%s 2>/dev/null)
