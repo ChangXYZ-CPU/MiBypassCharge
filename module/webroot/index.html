@@ -91,7 +91,8 @@
     </div>
   </section>
 
-  <section class="card">
+  <!-- 2.0.0-beta：状态通知/通知模式/插拔即时响应/巡检间隔/深睡计时修正 五项先隐藏（DOM 保留） -->
+  <section class="card" id="advancedCard" style="display:none">
     <div class="row dim">
       <div class="rowtext">
         <div class="k">状态通知</div>
@@ -145,7 +146,8 @@
     </div>
   </section>
 
-<section class="card info">
+  <!-- 2.0.0-beta：停充通道 / 守护进程 状态先隐藏（DOM 保留） -->
+  <section class="card info" id="infoCard" style="display:none">
     <div class="kv"><span>停充通道</span><code id="nodeText">--</code></div>
     <div class="kv"><span>守护进程</span><code id="daemonText">--</code></div>
   </section>
@@ -158,7 +160,7 @@
   </section>
 
   <footer class="foot">
-    <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>2.0.0-beta：停充走小米驱动 smart_chg 官方位，由驱动自行维持；后台守护、监听与通知暂已停用。</p>
+    <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>停充走小米驱动 smart_chg 官方位，由驱动自行维持；后台守护、监听与通知暂已停用。</p>
   </footer>
 
 </div>
@@ -178,6 +180,7 @@ window.__BG_VER__ = "2.0";
   var CTL = 'sh ' + MOD + '/bin/bg-ctl.sh';
 
   var state = {}, conf = {}, lastTs = 0, busy = false;
+  var enBusy = false;        /* 总开关命令执行中：忽略/禁用第二次点击 */
   var watchGraceUntil = 0;   /* 点开 watch 后的启动宽限期截止时间戳 */
   var daemonGraceUntil = 0;  /* 操作总开关后的守护启动宽限期截止时间戳 */
   var daemonMiss = 0;        /* 连续检测到"该在跑却不在"的次数，用于自动自愈 */
@@ -367,6 +370,7 @@ window.__BG_VER__ = "2.0";
     var enabledWant = enabledIntent !== null ? enabledIntent
                     : (vconf.ENABLED !== undefined ? vconf.ENABLED : '1');
     $('enabled').checked = String(enabledWant) !== '0';
+    $('enabled').disabled = enBusy;
     /* v2.0.0-beta：通知 / 监听已停用，统一画成关闭且置灰 */
     $('watchOn').checked = false;
     $('notifyOn').checked = false;
@@ -450,7 +454,7 @@ window.__BG_VER__ = "2.0";
           toast(t.slice(4) || '操作失败', true);
         } else {
           /* 校验完成才提示结果（点击瞬间视觉已跟手，这里只补一句确认） */
-          toast(nextFull ? '本次充满已开启' : '已恢复自动');
+          toast(nextFull ? '本次电池充满' : '已恢复自动');
         }
         return refreshState();
       }).then(function () {
@@ -481,7 +485,9 @@ window.__BG_VER__ = "2.0";
     $('btnLog').addEventListener('click', loadLog);
 
     $('enabled').addEventListener('change', function () {
+      if (enBusy) return;              /* 上一次总开关命令还没完成，忽略第二次 */
       var v = this.checked ? 1 : 0;
+      enBusy = true;
       /* 乐观更新：视觉已随 checkbox 变，写入 pendingConf 防定时刷新拨回 */
       pendingConf.ENABLED = String(v);
       /* 意图值：配置回读可能读到落盘前的旧值，操作完成前以它为准 */
@@ -513,7 +519,8 @@ window.__BG_VER__ = "2.0";
               toast(v ? '旁路供电已开启' : '旁路供电已关闭');
             });
           });
-        }).then(function () { refreshState(); });
+        }).then(function () { return refreshState(); })
+          .then(function () { enBusy = false; render(); });
       });
     });
 

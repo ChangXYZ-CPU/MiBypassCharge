@@ -11,7 +11,7 @@ if [ -f "$MODPATH/module.prop" ]; then
   [ -n "$_v" ] && ui_print "   $_v"
 fi
 ui_print " "
-ui_print "  本模块附带一个壳 App（WebUI 界面 + 控制中心磁贴都依赖它）"
+ui_print "  本模块附带一个壳 App"
 ui_print "  不装则无独立 App，旁路本身不受影响"
 ui_print "  2.0.0-beta：后台守护/监听/通知暂已停用，仅保留手动开关"
 ui_print " "

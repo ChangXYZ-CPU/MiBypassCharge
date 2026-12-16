@@ -159,6 +159,7 @@ h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.3px}
 }
 .switch input:checked + .track::before{opacity:1}
 .switch input:checked + .track::after{transform:translateX(20px)}
+.switch input:disabled + .track{opacity:.45}
 
 /* ---------- 滑块 ---------- */
 input[type=range]{
