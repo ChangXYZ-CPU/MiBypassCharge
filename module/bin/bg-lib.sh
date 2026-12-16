@@ -61,15 +61,12 @@ load_conf() {
   [ -z "$BOOTTIME" ] && BOOTTIME=1
   [ -z "$NOTIFY" ] && NOTIFY=0
   [ -z "$NOTIFY_MODE" ] && NOTIFY_MODE=2
-  # v1.7.2 迁移：废弃"手动充电"(force_off)，老配置归一到 auto。
-  # 用户关掉旁路总开关就等价于手动充电，不需要单独模式；
-  # 留着它会让"恢复自动"按钮永远回不去（老版本卡死的就是这个）。
-  if [ "$MODE" = "force_off" ]; then
-    MODE=auto
-    _mig=1
-  else
-    _mig=0
-  fi
+  # 2.0.0-beta：MODE 只有 auto 和临时的 full（本次充满）。
+  # 老版本的 force_on / force_off（手动旁路/手动充电）统一归一到 auto。
+  case "$MODE" in
+    auto|full) _mig=0 ;;
+    *) MODE=auto; _mig=1 ;;
+  esac
   # 2.0.0-beta：后台守护/监听/通知全部停用。
   # 旧配置里的 WATCH=1 / NOTIFY=1 强制关掉（只改一次），改之前留一份备份，
   # 回退 1.9.2 时可从 config.conf.bak-1.9.2 还原。

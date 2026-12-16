@@ -86,7 +86,7 @@
       </div>
     </div>
     <div class="btns" style="margin-top:18px">
-      <button class="btn primary" id="btnToggle">立即旁路</button>
+      <button class="btn primary" id="btnToggle">本次充满</button>
       <button class="btn green" id="btnPps" disabled>启用公版 PPS</button>
     </div>
   </section>
@@ -332,14 +332,14 @@ window.__BG_VER__ = "2.0";
     $('pillText').textContent = pill;
 
     var mode = lvmode;
-    $('modeText').textContent = { auto: '自动', force_on: '手动旁路' }[mode] || '自动';
+    $('modeText').textContent = '自动';
     $('chargerText').textContent = plugged ? '已插电' : '未插电';
 
     var btn = $('btnToggle');
-    var manual = (mode === 'force_on');
-    btn.textContent = manual ? '恢复自动' : '立即旁路';
-    btn.classList.toggle('primary', !manual);
-    btn.disabled = !plugged || !en;
+    var full = (mode === 'full');
+    btn.textContent = full ? '恢复自动' : '本次充满';
+    btn.classList.toggle('primary', !full);
+    btn.disabled = !en || (!plugged && !full);
     var ppsOn = String(state.PD_VERIFIED || '0') === '1';
     $('btnPps').disabled = plugged;                  /* 仅插电后锁死；拔电态可随时切换 */
     $('btnPps').textContent = ppsOn ? '退出公版 PPS' : '启用公版 PPS';
@@ -430,12 +430,13 @@ window.__BG_VER__ = "2.0";
   function doToggle() {
     if (busy) return;
     var btn = $('btnToggle');
-    var wasManual = (state.MODE === 'force_on');
-    var nextManual = !wasManual;
+    var curMode = pendingConf.MODE || state.MODE || conf.MODE || 'auto';
+    var wasFull = (curMode === 'full');
+    var nextFull = !wasFull;
     /* 立即切视觉，不等命令：写 pendingConf.MODE 让 render 认新值，定时刷新拨不回去 */
-    pendingConf.MODE = nextManual ? 'force_on' : 'auto';
-    btn.textContent = nextManual ? '恢复自动' : '立即旁路';
-    btn.classList.toggle('primary', !nextManual);
+    pendingConf.MODE = nextFull ? 'full' : 'auto';
+    btn.textContent = nextFull ? '恢复自动' : '本次充满';
+    btn.classList.toggle('primary', !nextFull);
     busy = true;
     /* 先渲染乐观视觉，再发阻塞命令（nextFrame 让出一帧） */
     nextFrame(function () {
@@ -444,12 +445,12 @@ window.__BG_VER__ = "2.0";
         if (/^ERR/.test(t)) {
           /* 真失败才回滚 */
           delete pendingConf.MODE;
-          btn.textContent = wasManual ? '恢复自动' : '立即旁路';
-          btn.classList.toggle('primary', !wasManual);
+          btn.textContent = wasFull ? '恢复自动' : '本次充满';
+          btn.classList.toggle('primary', !wasFull);
           toast(t.slice(4) || '操作失败', true);
         } else {
           /* 校验完成才提示结果（点击瞬间视觉已跟手，这里只补一句确认） */
-          toast(nextManual ? '已开启旁路' : '已恢复自动');
+          toast(nextFull ? '本次充满已开启' : '已恢复自动');
         }
         return refreshState();
       }).then(function () {

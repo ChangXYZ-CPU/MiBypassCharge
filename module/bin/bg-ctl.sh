@@ -4,17 +4,18 @@
 #   status            输出实时状态（直接读 sysfs，不是旧文件）
 #   get               输出配置
 #   set KEY VALUE     改配置
-#   boot              开机启动完整链路（service.sh 调，ENABLED=0 时不启动）
-#   on                手动旁路（MODE=force_on），仅在插电时有意义
-#   auto              交回自动模式（点到"恢复自动"就是它），按阈值裁决
-#   stop              彻底停止所有守护进程（关总开关时用，零常驻省电）
+#   boot              开机一次性应用限值（service.sh 调；重启会把本次充满复位为 auto）
+#   full              本次充满：插电时清掉停充位，拉起拔电事件 watch（MODE=full）
+#   auto              恢复自动（按钮「恢复自动」/ 取消本次充满），按阈值裁决
+#   stop              彻底停止（关总开关时用，零常驻省电）
 #   pause             本次退出旁路：恢复充电，拔电后自动解除（下次插电照常）
-#   resume            解除"本次退出"，回到自动裁决（不进手动模式）
+#   resume            解除"本次退出"，回到自动裁决
 #   log [n]           日志尾部
-#   restart           重启守护
+#   restart           按当前配置重新写一次驱动节点
 #
-# v2.0.0-beta：后台守护 / 监听 / 通知全部停用，只保留一次性写驱动节点。
+# v2.0.0-beta：后台守护 / 通知全部停用，只保留一次性写驱动节点。
 #   总开关开 = 写 smart_chg 阈值后交给驱动自行维持；关 = 两步复位恢复充电。
+#   「本次充满」是临时单次事件：清掉停充位 + 一个 logcat 拔电 watch；拔电即恢复 auto。
 #   不再拉起 bg-supervise / bg-daemon / bg-watch，也不再唤醒 App 发通知。
 #
 # v1.7.2：去掉独立的"手动充电"模式（force_off）。用户关掉旁路总开关就等价于
@@ -41,12 +42,9 @@ on_charger && ONCH=1
 reconcile() {
   if [ "$ENABLED" != "1" ]; then
     smart_clear; write_bp 0
-  elif [ "$MODE" = "force_on" ]; then
-    _lv=$LEVEL
-    [ -z "$_lv" ] && _lv=80
-    [ "$_lv" -lt 20 ] 2>/dev/null && _lv=20
-    [ "$_lv" -gt 100 ] 2>/dev/null && _lv=100
-    if smart_set "$_lv"; then write_bp 1; else write_bp 0; fi
+  elif [ "$MODE" = "full" ]; then
+    # 本次充满中：不要写阈值把停充位又立起来；等拔电 watch 恢复 auto
+    write_bp 0
   else
     _lv=$THRESHOLD_ON
     [ -z "$_lv" ] && _lv=80
@@ -79,6 +77,7 @@ daemon_pids() {
 
 # 彻底停止：先 supervise（防止它拉起 daemon），再 daemon，再 watch
 stop_all() {
+  full_watch_stop
   for p in $(supervise_pids); do kill "$p" 2>/dev/null; done
   for p in $(daemon_pids); do kill "$p" 2>/dev/null; done
   watch_stop
@@ -138,6 +137,32 @@ watch_status() {
   [ -n "$(watch_pids)" ] && echo "1" || echo "0"
 }
 
+# ---- 「本次充满」的拔电 watch ----
+# 找所有真正在跑的 bg-full-watch 进程（cmdline 校验，不能只信锁文件）
+full_watch_pids() {
+  for p in $(pgrep -f "bg-full-watch[.]sh" 2>/dev/null); do
+    [ -r "/proc/$p/cmdline" ] || continue
+    case "$(cat "/proc/$p/cmdline" 2>/dev/null)" in
+      *bg-full-watch.sh*) echo "$p" ;;
+    esac
+  done
+}
+
+full_watch_stop() {
+  # 先记下 logcat 子进程 pid（watcher 写在锁目录里），再杀 watcher 主进程
+  _lc=$(cat "$DATA_DIR/.fullwatch.lock/lcpid" 2>/dev/null)
+  for p in $(full_watch_pids); do kill "$p" 2>/dev/null; done
+  case "$_lc" in ''|*[!0-9]*) : ;; *) kill "$_lc" 2>/dev/null ;; esac
+  i=0
+  while [ "$i" -lt 10 ]; do
+    [ -z "$(full_watch_pids)" ] && break
+    sleep 0.2
+    i=$((i + 1))
+  done
+  for p in $(full_watch_pids); do kill -9 "$p" 2>/dev/null; done
+  rm -rf "$DATA_DIR/.fullwatch.lock" "$DATA_DIR/.fullwatch.out" 2>/dev/null
+}
+
 cmd=$1
 
 case "$cmd" in
@@ -160,12 +185,16 @@ case "$cmd" in
       ENABLED)
         set_key ENABLED "$v"; load_conf
         if [ "$v" = "0" ]; then
-          # 关总开关：先松开停充位（否则插电不充），再彻底停掉所有进程省电
+          # 关总开关：先停本次充满的 watch（防它稍后又写回阈值），复位 MODE，
+          # 再松开停充位（否则插电不充），最后彻底停掉所有进程省电
+          full_watch_stop
+          set_key MODE auto; MODE=auto
           smart_clear; write_bp 0
           stop_all
           echo "OK"
         else
-          # 开总开关：不驻留，直接把阈值写进驱动
+          # 开总开关：停掉可能残留的本次充满 watch，不驻留，直接把阈值写进驱动
+          full_watch_stop
           set_key MODE auto; MODE=auto
           reconcile
           echo "OK"
@@ -195,43 +224,34 @@ case "$cmd" in
     esac
     ;;
 
-  on)
+  full)
+    # 本次充满：只在已插电、总开关开时允许；清掉停充位，临时放开到充满。
+    # 拔电由 bg-full-watch.sh（logcat 事件）恢复 auto + 阈值，然后自己退出。
+    [ "$ENABLED" = "1" ] || { echo "ERR|总开关未开"; exit 1; }
     if ! on_charger; then
-      echo "ERR|未插电，旁路无意义"
+      echo "ERR|未插电，本次充满无意义"
       exit 1
     fi
-    # 立刻生效：停充电量取"当前电量"，不看阈值（阈值 85 而当前 70 时写 85 是不会停的）
-    lvl=$LEVEL
-    [ -z "$lvl" ] && lvl=80
-    [ "$lvl" -lt 20 ] 2>/dev/null && lvl=20
-    set_key MODE force_on; MODE=force_on
-    if ! smart_set "$lvl"; then
-      echo "ERR|写 smart_chg 失败"
+    smart_present || { echo "ERR|设备不支持 smart_chg"; exit 1; }
+    full_watch_stop
+    if ! smart_clear; then
+      echo "ERR|解除停充失败"
       exit 1
     fi
-    write_bp 1
-    # 最多等 15 秒确认停充；PD 重协商/驱动生效可能要十几秒，3 秒不够。
-    # 确认不到也算"指令已下发"，由 WebUI 每 3 秒轮询继续看实际电流。
-    i=0; ok=0
-    while [ "$i" -lt 15 ]; do
-      sleep 1; batt_info
-      if is_stopped; then ok=1; break; fi
-      i=$((i + 1))
-    done
-    logi "ctl on level=$lvl stopped=$ok cur=$CUR"
-    if [ "$ok" = "1" ]; then echo "OK"; else echo "OK|已下发，等待电池停充（当前 ${CUR}µA）"; fi
-    exit 0
+    set_key MODE full; MODE=full
+    write_bp 0
+    setsid "$MODDIR/bin/bg-full-watch.sh" >/dev/null 2>&1 < /dev/null &
+    logi "ctl full: stop cleared, full-watch started"
+    echo "OK"
     ;;
 
   auto)
-    # "恢复自动"：清掉手动标记，按阈值重新裁决。
-    # 去掉了原来的 resume(force_off)：手动充电没必要单独做个模式，
-    # 关掉旁路总开关就等价于手动充电，这里只负责交回自动。
+    # 恢复自动：取消本次充满（杀掉 watch），按阈值写回驱动。
+    full_watch_stop
     set_key MODE auto
     load_conf
     reconcile
     batt_info
-    # UI「恢复自动」后立刻刷新通知（MODE 变化不改 bp，没人会通知 App）
     echo "OK"
     ;;
 
@@ -258,6 +278,10 @@ case "$cmd" in
       echo "OK|disabled"
       exit 0
     fi
+    # 本次充满是临时会话状态；重启后没有 watch 了，自动复位为 auto
+    if [ "$MODE" = "full" ]; then
+      set_key MODE auto; MODE=auto
+    fi
     reconcile
     echo "OK"
     ;;
@@ -279,23 +303,27 @@ case "$cmd" in
   resume)
     # 通知卡片上的「开启」：只是解除本次豁免，交回自动裁决。
     rm -f "$DATA_DIR/.pause"
+    full_watch_stop
+    set_key MODE auto
+    load_conf
     reconcile
     echo "OK"
     ;;
 
   stop)
     # 彻底停止（关总开关 / 排障用）
+    full_watch_stop
+    set_key MODE auto; MODE=auto
     smart_clear; write_bp 0
     stop_all
     echo "OK"
     ;;
 
   toggle)
-    # 两态：手动旁路(on=force_on) ↔ 恢复自动(auto)
-    # 判断依据用 MODE，不是 BP：BP 只是记账标志，驱动补电时会短暂失真
+    # 两态：本次充满(full) ↔ 恢复自动(auto)
     case "$MODE" in
-      force_on) sh "$0" auto ;;
-      *)        sh "$0" on ;;
+      full) sh "$0" auto ;;
+      *)    sh "$0" full ;;
     esac
     ;;
 

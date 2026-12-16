@@ -9,10 +9,14 @@ DATA=/data/adb/MiBypassCharge
 # 先停 supervisor，否则它 5 秒后又把守护拉起来，复位会被重新写回去
 [ -f "$DATA/supervisor.pid" ] && kill "$(cat "$DATA/supervisor.pid" 2>/dev/null)" 2>/dev/null
 [ -f "$DATA/daemon.pid" ] && kill "$(cat "$DATA/daemon.pid" 2>/dev/null)" 2>/dev/null
+# 本次充满的拔电 watch（连同它启动的 logcat 子进程）也要先停掉
+[ -f "$DATA/.fullwatch.lock/lcpid" ] && kill "$(cat "$DATA/.fullwatch.lock/lcpid" 2>/dev/null)" 2>/dev/null
 # 按脚本名匹配（pid 会被复用，只看 pid 不可靠）
 pkill -f "bg-watch.sh" 2>/dev/null
 pkill -f "bg-supervise.sh" 2>/dev/null
 pkill -f "bg-daemon.sh" 2>/dev/null
+pkill -f "bg-full-watch.sh" 2>/dev/null
+rm -rf "$DATA/.fullwatch.lock" "$DATA/.fullwatch.out" 2>/dev/null
 sleep 2
 
 QB=/sys/class/qcom-battery

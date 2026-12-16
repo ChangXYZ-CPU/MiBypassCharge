@@ -62,10 +62,12 @@ fi
 pkill -f "bg-watch.sh" 2>/dev/null
 pkill -f "bg-supervise.sh" 2>/dev/null
 pkill -f "bg-daemon.sh" 2>/dev/null
+pkill -f "bg-full-watch.sh" 2>/dev/null
 sleep 1
 
 # 开机清掉上次遗留的锁（pid 会被复用，留着只会误导）
 rm -rf "$DATA/.watch.lock" 2>/dev/null
+rm -rf "$DATA/.fullwatch.lock" "$DATA/.fullwatch.out" 2>/dev/null
 
 # 统一交给 bg-ctl boot：ENABLED=0 时只恢复充电；ENABLED=1 时只写一次驱动节点。
 # 2.0.0-beta 两种情况都不留常驻进程。
