@@ -221,9 +221,8 @@ getprop persist.vendor.smartchg        # 含 bit1 即支持
 
 - [bypass-charger](https://github.com/QiZhi-yi/bypass-charger)（v10.3.5）——工程实践参考：
   `flock` 串行化写充电节点、KernelSU 禁用状态检测、退出时复位充电、`trap EXIT` 兜底；
-  `night_charging` 停充位亦来自该项目。
+  1.9.2新增的兼容停充位 `night_charging`亦来自该项目。
 - [FreePPS](https://gitee.com/Seyud/FreePPS)——公版 PPS 实现参考。
-- **酷安@低线阻狂魔**、**酷安@花橋桥** —— 提供节点。
 
 ## 许可
 
