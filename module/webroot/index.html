@@ -81,7 +81,7 @@
       </div>
       <div class="stepper">
         <button class="step" id="thMinus" type="button">−</button>
-        <b class="thwrap"><input id="thNum" class="thnum" type="number" min="40" max="100" step="1" value="80" inputmode="numeric"><i>%</i></b>
+        <b class="thwrap"><input id="thNum" class="thnum" type="number" min="20" max="100" step="1" value="80" inputmode="numeric"><i>%</i></b>
         <button class="step" id="thPlus" type="button">+</button>
       </div>
     </div>
@@ -470,7 +470,7 @@ window.__BG_VER__ = "2.0";
       } else {
         toast(t.slice(3) || '已切换');
       }
-      return loadState();
+      return refreshState();
     }).then(render);
   }
 
@@ -634,23 +634,56 @@ window.__BG_VER__ = "2.0";
     });
 
     var numBox = $('thNum');
+    var thTimer = null;   /* 连点消抖定时器 */
+    var thToken = 0;      /* 每次点击自增，旧请求完成时发现被取代就不再回写 UI */
+    var thBusy = false;   /* 是否有一条阈值写入正在执行 */
+    var thQueue = null;   /* 执行期间最多排一个最新值 */
+
+    function thClamp(v) {
+      var n = parseInt(v, 10);
+      if (isNaN(n)) n = 80;
+      return Math.max(20, Math.min(100, n));
+    }
+
+    function commitThreshold(v, off, token) {
+      if (thBusy) {
+        thQueue = { v: v, off: off, token: token };
+        return;
+      }
+      thBusy = true;
+      sh(CTL + ' set THRESHOLD_ON ' + v)
+        .then(function () { return sh(CTL + ' set THRESHOLD_OFF ' + off); })
+        .then(function () {
+          if (thQueue) {
+            var q = thQueue;
+            thQueue = null;
+            thBusy = false;
+            commitThreshold(q.v, q.off, q.token);
+            return;
+          }
+          thBusy = false;
+          if (token !== thToken) return;   /* 已被更新的点击取代，交给新请求收尾 */
+          delete pendingConf.THRESHOLD_ON;
+          delete pendingConf.THRESHOLD_OFF;
+          /* 阈值调整不弹 toast：数字框本身已经变了，重复提示反而打断操作 */
+          return loadConf();
+        });
+    }
 
     function applyThreshold(v) {
-      v = Math.max(40, Math.min(100, parseInt(v, 10) || 80));
+      v = thClamp(v);
       numBox.value = v;               /* 立即跟手 */
       var off = Math.max(10, v - 5);
       pendingConf.THRESHOLD_ON = String(v);
       pendingConf.THRESHOLD_OFF = String(off);
-      nextFrame(function () {
-        sh(CTL + ' set THRESHOLD_ON ' + v)
-          .then(function () { return sh(CTL + ' set THRESHOLD_OFF ' + off); })
-          .then(function () {
-            delete pendingConf.THRESHOLD_ON;
-            delete pendingConf.THRESHOLD_OFF;
-            /* 阈值调整不弹 toast：数字框本身已经变了，重复提示反而打断操作 */
-            return loadConf();
-          });
-      });
+      var token = ++thToken;
+      if (thTimer) clearTimeout(thTimer);
+      /* 连点期间只更新界面，停手约 450ms 后才把最后一个值写入配置/驱动；
+         写入串行执行，旧的异步回读不会再把数字框改回旧值（弹回/来回闪）。 */
+      thTimer = setTimeout(function () {
+        thTimer = null;
+        commitThreshold(v, off, token);
+      }, 450);
     }
 
     /* 只认「−/+」按钮和输入框回车，页面上下滑不会误改 */
