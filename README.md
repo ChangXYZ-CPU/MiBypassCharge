@@ -219,10 +219,11 @@ getprop persist.vendor.smartchg        # 含 bit1 即支持
 
 ## 致谢
 
-部分工程实践参考了开源项目 [bypass-charger](https://github.com/QiZhi-yi/bypass-charger)
-（v10.3.5），具体包括：用 `flock` 串行化写充电节点（它记录过并发写导致厂商充电驱动死锁的事故）、
-KernelSU 禁用状态检测、退出时复位充电、`trap EXIT` 兜底。停充通道使用小米系统自带的
-`smart_chg` 官方停充位，掩码语义见 `docs/变更说明.md` §10.1。
+- [bypass-charger](https://github.com/QiZhi-yi/bypass-charger)（v10.3.5）——工程实践参考：
+  `flock` 串行化写充电节点、KernelSU 禁用状态检测、退出时复位充电、`trap EXIT` 兜底；
+  `night_charging` 停充位亦来自该项目。
+- [FreePPS](https://gitee.com/Seyud/FreePPS)——公版 PPS 实现参考。
+- **酷安@低线阻狂魔**、**酷安@花橋桥** —— 提供节点。
 
 ## 许可
 
