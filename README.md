@@ -7,8 +7,9 @@ KernelSU 模块：插上充电器后，电池充到设定电量就停止充电�
 - 机型：**仅基于 Redmi K70**（`23113RKC6C` / `vermeer` / SM8550）**本机测试**，其他机型未验证，见下方[可能的兼容设备](#可能的兼容设备未测试)
 - 系统：HyperOS 2（实测 `2.0.205.0.VNKCNXM`，Android 15）
 - Root：**仅 KernelSU**（WebUI 依赖 `window.ksu`，不支持 Magisk / APatch）
-- 模块 = root 脚本 + WebUI + **内置壳 App**（v1.9 起回归）：壳 App 只负责常驻状态通知，不参与旁路裁决；
-  安装模块时可用**音量上/下**选择装或不装（15 秒无操作默认装）；不选装则无通知功能，旁路本身不受影响
+- 模块 = root 脚本 + WebUI + **内置壳 App**（v1.9 起回归）：壳 App 提供 WebUI 入口、磁贴与（v1.9 的）常驻状态通知，不参与旁路裁决；
+  安装模块时可用**音量上/下**选择装或不装（15 秒无操作默认装）；不选装仍能旁路，只是没有上述 App 功能。
+  v2.0 起通知默认关闭（`NOTIFY=0`），壳 App 主要用于打开 WebUI 与磁贴总开关（日常使用推荐 1.9.2 版本）。
 - 注：本人制作模块初衷为自用，可能因学业原因维护修理不及时，欢迎提 Issue，但无法保证响应时效。目前仅考虑针对本机开发。
 
 ## 目录
@@ -18,7 +19,7 @@ module/                    模块本体（可直接打包成 zip 刷入）
   META-INF/                KernelSU 安装脚本入口
   module.prop              模块信息
   customize.sh             安装时权限设置
-  service.sh               开机拉起看护与监听器
+  service.sh               开机一次性写入阈值（v2.0 起不留常驻进程；v1.9 为拉起看护与监听器）
   uninstall.sh             卸载时两步复位 smart_chg，保证不会留下"永远不充电"
   bin/bg-lib.sh            公共函数：内建 read 读电池、flock 写节点、smart_chg 掩码
   bin/bg-daemon.sh         守护主循环：自适应轮询、阈值滞回、退出复位
@@ -29,7 +30,7 @@ module/                    模块本体（可直接打包成 zip 刷入）
   webroot/                 WebUI 单页（HTML 内联 JS，无外链，避免 WebView 缓存旧代码）
 
 docs/
-  变更说明.md              从 v1.1 到 v1.9.0 的改动、实测数据、踩过的坑（含各版本根因分析）
+  变更说明.md              从 v1.1 到 v2.0.0-beta 的改动、实测数据、踩过的坑（含各版本根因分析）
   调试速查.md              命令速查、进程组归属自查（v1.8.1 的坑）、通知图标排查（v1.9.0）
   test.sh                  全量回归脚本（42 项，跑完自动还原配置）
   probe-k70.sh             节点探针（默认只读；--test 会逐项写并还原，供新机型用）
@@ -59,6 +60,7 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 >
 > **⚠️ 2.0.0-beta 主要作者自用，兼容性可能下降**：停充只走 `smart_chg`，
 > 不再回退 `night_charging` / `input_suspend`；未在 K70 以外的机型验证。
+> **日常使用推荐 1.9.2 版本**（功能完整、有守护兜底）。
 
 | 控件 | 作用 |
 |---|---|
@@ -71,8 +73,8 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 | 巡检间隔（− 数字 +） | 平时多久看一眼电量，5–120 秒，越小越灵敏越费电 |
 | 深睡计时修正（开关） | 开：长睡核对墙钟，缓解睡眠把巡检间隔拉到过长（默认开） |
 
-> v1.9.2 新增：**启用公版 PPS**（按钮）——未插电时切换 `pd_verifed`，预置后插电使用 18V 公版 PPS；
-> 插电后锁定不可改，系统快充标志不会出现。
+> v1.9.2 新增：**启用公版 PPS**（按钮）——未插电时切换 `pd_verifed`，预置后插电使用公版 PPS；
+> 插电后锁定不可改。
 
 **界面截图**：
 
@@ -86,7 +88,7 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 > 可能会出现已开始旁路但通知没恢复等问题。开了通知就建议把「插拔即时响应」也打开。
 
 
-**状态通知**（v1.9 起，需安装内置壳 App）：常驻卡片显示「旁路中/充电中 + 设定电量」，带「停止/开启」按钮，临时切换不改变配置。
+**状态通知**（v1.9 起，2.0停用，需安装内置壳 App）：常驻卡片显示「旁路中/充电中 + 设定电量」，带「停止/开启」按钮，临时切换不改变配置。
 点通知可打开 WebUI。
 
 **控制中心磁贴**（v1.9 起，需安装内置壳 App）：下拉磁贴显示旁路图标，点击切换，等效控制总开关；长按进 APP。
@@ -95,17 +97,16 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 
 ### v2.0.0-beta（2026-12-15，12-16 更新）— 去掉后台守护，只保留手动开关 + 驱动限值（预发行）
 
-- **停用后台常驻**：不再启动 `bg-supervise` / `bg-daemon` / `bg-watch`；`service.sh` 开机只做一次性写入，不留常驻进程。
-- **限值交给驱动**：总开关开 → 写 `smart_chg=0x{阈值<<16|3}`；关 → `0x2`→等 3 秒→`0`。驱动自己到点停充，低于阈值时按自带窄迟滞自动补电，不再有“补电中”状态。
-- **配置迁移**：`WATCH` / `NOTIFY` 默认改为 0；旧配置里的 1 会自动关掉并备份到 `config.conf.bak-1.9.2`。壳 App 逻辑未动，仍以 `NOTIFY=0` 抑制通知。
-- **WebUI**：状态通知、通知模式、插拔即时响应、巡检间隔、深睡计时修正 以及 停充通道/守护进程 两行先隐藏（DOM 保留）；状态简化为充电中 / 旁路中 / 已插电·未充电；阈值说明改为“到点停、驱动自行补电”。
+**⚠️ 本版本模块主要为自用，删减了大量功能，如需安装请仔细阅读说明。日常使用推荐 1.9.2 版本。**
+
+- **移除**：后台常驻（`bg-supervise` / `bg-daemon` / `bg-watch`，`service.sh` 开机只做一次性写入）；「立即旁路」按钮与 `bg-ctl on`；`night_charging` / `input_suspend` 停充回退；WebUI 的状态通知、通知模式、插拔即时响应、巡检间隔、深睡计时修正以及停充通道/守护进程两行（DOM 保留）。
+- **新增**：「本次充满」按钮——仅已插电时可点，清 `smart_chg` 停充位后拉起一个 logcat `battery_status` 事件监听（无巡检、无看门狗），拔电时把 `THRESHOLD_ON` 写回驱动、`MODE=auto` 并退出；期间按钮变「恢复自动」可手动取消，重启自动复位为 auto。
+- **修复**：阈值下限由 40% 改为 20%；连点加减加 450 ms 消抖 + 串行写入，修复弹回/来回闪。
+- **变更**：限值交给驱动——总开关开写 `smart_chg=0x{阈值<<16|3}`、关写 `0x2`→等 3 秒→`0`，驱动自己到点停充、低于阈值按窄迟滞补电，不再有「补电中」状态；`WATCH` / `NOTIFY` 默认改为 0（旧值备份到 `config.conf.bak-1.9.2`）；状态简化为充电中 / 旁路中 / 已插电·未充电。
 - **保留**：总开关、阈值、本次充满 / 恢复自动、公版 PPS 按钮、状态与日志。
-- **本次充满**：移除「立即旁路」；按钮「本次充满」仅在已插电时可点，点击后清 `smart_chg` 停充位并拉起一个 logcat `battery_status` 事件监听（无巡检、无看门狗）；拔电事件到达后把 `THRESHOLD_ON` 写回驱动、`MODE=auto` 并退出；期间按钮「恢复自动」可手动取消；重启自动复位为 auto。
-- **阈值**：下限由 40% 改为 20%；连点加减做了 450ms 消抖 + 串行写入，修复弹回/来回闪。
-- **兼容性**：2.0 主要作者自用，兼容性可能下降——停充只走 `smart_chg`，没有 `night_charging` / `input_suspend` 回退。
 - **版本**：模块 v2.0.0-beta / versionCode 200；壳 App 2.0.0-beta / 200（su 超时调到 25 秒）。
 
-### v1.9.2（2026-12-15）— 公版 PPS 按钮、通知自愈与 night_charging 兜底（预发行）
+### v1.9.2（2026-12-15）— 公版 PPS 按钮、通知自愈与 night_charging 兜底
 
 - **新增「启用公版 PPS」按钮**：未插电时可预置 `pd_verifed=1`，插电直接进 18V 公版 PPS（真 55W，但系统不显示快充标志）；插电后锁定不可改，拔电可退出。
 - **新增 `docs/charge-probe.sh`**：一次性只读充电状态探针（设备上在 `/sdcard/Download/ksu/probe.sh`）。
@@ -175,6 +176,7 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 `smart_chg` 是小米/红米部分机型存在的充电保护位，K70 外的机型可能也有同样的接口，**但是不一定可以稳定使用**。满足以下条件的设备**理论上可能可用，尝试可能存在风险**：
 
 > 2.0.0-beta 已不再回退 `night_charging` / `input_suspend`，只依赖 `smart_chg`，兼容范围比 1.9.x 更窄。
+> **日常使用推荐 1.9.2 版本**。
 
 - KernelSU v3.x（WebUI 依赖 `window.ksu`）
 - 高通平台，`/sys/class/qcom-battery/smart_chg` 节点存在且可写
@@ -203,11 +205,6 @@ getprop persist.vendor.smartchg        # 含 bit1 即支持
   需要 `am force-stop me.weishu.kernelsu` 并删掉
   `/data/data/me.weishu.kernelsu/app_webview` 再进。
 - **卸载**：KernelSU 里移除模块即可，`uninstall.sh` 会走 `0x2 → 等 3 秒 → 0` 两步复位。
-  手动救急：
-  ```bash
-  echo 0x2 > /sys/class/qcom-battery/smart_chg; sleep 4
-  echo 0   > /sys/class/qcom-battery/smart_chg
-  ```
 - 用 KernelSU「禁用」而不是「卸载」时，`uninstall.sh` 不会执行；驱动状态保持到重启。
 - 只验证过 K70 / HyperOS 2。其他机型先用 `docs/probe-k70.sh`（只读模式）确认 `smart_chg`
   存在且 `persist.vendor.smartchg` 含 `bit1`。
@@ -221,7 +218,7 @@ getprop persist.vendor.smartchg        # 含 bit1 即支持
 
 - [bypass-charger](https://github.com/QiZhi-yi/bypass-charger)（v10.3.5）——工程实践参考：
   `flock` 串行化写充电节点、KernelSU 禁用状态检测、退出时复位充电、`trap EXIT` 兜底；
-  1.9.2新增的兼容停充位 `night_charging`亦来自该项目。
+  `night_charging` 停充位（1.9.2 用作兼容回退，2.0 已移除）也来自该项目。
 - [FreePPS](https://gitee.com/Seyud/FreePPS)——公版 PPS 实现参考。
 
 ## 许可
