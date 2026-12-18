@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# bg-lib.sh — 旁路供电守护公共函数库
+# bg-lib.sh — 旁路供电公共函数库
 #
 # 停充走小米充电驱动的官方位：
 #   /sys/class/qcom-battery/smart_chg = 0x{电量<<16 | 标志位}
@@ -27,61 +27,33 @@ mkdir -p "$DATA_DIR" 2>/dev/null
 QB=$SYS/sys/class/qcom-battery
 PS=$SYS/sys/class/power_supply
 SMART_CHG=$QB/smart_chg
-NIGHT_CHARGING=$QB/night_charging
 PD_VERIFIED=$QB/pd_verifed          # v1.9.2 公版 PPS 预置标志
 
 DEFAULT_CONF='ENABLED=1
 MODE=auto
 THRESHOLD_ON=80
-THRESHOLD_OFF=75
-POLL=3
-CHECK_INTERVAL=30
-WATCH=0
-BACKEND=smartchg
-SMART_MODE=3
-FALLBACK=1
-BOOTTIME=1
-NOTIFY=0
-NOTIFY_MODE=2'
+NOTIFY=0'
 
 [ -f "$CONF" ] || printf '%s\n' "$DEFAULT_CONF" > "$CONF"
 
 load_conf() {
   . "$CONF" 2>/dev/null
-  [ -z "$POLL" ] && POLL=3
-  [ -z "$CHECK_INTERVAL" ] && CHECK_INTERVAL=30
-  [ -z "$WATCH" ] && WATCH=0
-  [ -z "$THRESHOLD_ON" ] && THRESHOLD_ON=80
-  [ -z "$THRESHOLD_OFF" ] && THRESHOLD_OFF=70
-  [ -z "$MODE" ] && MODE=auto
   [ -z "$ENABLED" ] && ENABLED=1
-  [ -z "$BACKEND" ] && BACKEND=smartchg
-  [ -z "$SMART_MODE" ] && SMART_MODE=3
-  [ -z "$FALLBACK" ] && FALLBACK=1
-  [ -z "$BOOTTIME" ] && BOOTTIME=1
-  [ -z "$NOTIFY" ] && NOTIFY=0
-  [ -z "$NOTIFY_MODE" ] && NOTIFY_MODE=2
-  # 2.0.0-beta：MODE 只有 auto 和临时的 full（本次充满）。
+  [ -z "$MODE" ] && MODE=auto
+  [ -z "$THRESHOLD_ON" ] && THRESHOLD_ON=80
+  # 2.0.0：MODE 只有 auto 和临时的 full（本次充满）。
   # 老版本的 force_on / force_off（手动旁路/手动充电）统一归一到 auto。
   case "$MODE" in
     auto|full) _mig=0 ;;
     *) MODE=auto; _mig=1 ;;
   esac
-  # 2.0.0-beta：后台守护/监听/通知全部停用。
-  # 旧配置里的 WATCH=1 / NOTIFY=1 强制关掉（只改一次），改之前留一份备份，
-  # 回退 1.9.2 时可从 config.conf.bak-1.9.2 还原。
-  if [ "$WATCH" != "0" ] || [ "$NOTIFY" != "0" ]; then
-    [ -f "$CONF.bak-1.9.2" ] || cp -f "$CONF" "$CONF.bak-1.9.2" 2>/dev/null
-    WATCH=0
+  # 2.0 已不再提供通知；NOTIFY 只给壳 App 读（保持 0，避免它打开时弹通知）。
+  if [ "$NOTIFY" != "0" ]; then
     NOTIFY=0
     _mig=1
   fi
-  # 老配置缺新字段时补写回去（否则界面读不到、升级后一直用默认值）
-  # 缺键就补齐一次（否则 bg-ctl get 直接 cat 配置，看不到默认生效的项）。
-  # BOOTTIME 是 v1.8.4 新增，老配置里没有，靠这条把默认值落进文件。
-  if ! grep -q '^WATCH=' "$CONF" 2>/dev/null || ! grep -q '^CHECK_INTERVAL=' "$CONF" 2>/dev/null \
-     || ! grep -q '^BOOTTIME=' "$CONF" 2>/dev/null \
-     || ! grep -q '^NOTIFY=' "$CONF" 2>/dev/null || [ "$_mig" = "1" ]; then
+  # 老版本遗留的配置键第一次读到时重写成精简配置（只保留 4 个键）。
+  if [ "$_mig" = "1" ] || grep -qE '^(THRESHOLD_OFF|POLL|CHECK_INTERVAL|WATCH|BACKEND|SMART_MODE|FALLBACK|BOOTTIME|NOTIFY_MODE)=' "$CONF" 2>/dev/null; then
     save_conf
   fi
 }
@@ -91,16 +63,7 @@ save_conf() {
     echo "ENABLED=$ENABLED"
     echo "MODE=$MODE"
     echo "THRESHOLD_ON=$THRESHOLD_ON"
-    echo "THRESHOLD_OFF=$THRESHOLD_OFF"
-    echo "POLL=$POLL"
-    echo "CHECK_INTERVAL=$CHECK_INTERVAL"
-    echo "WATCH=$WATCH"
-    echo "BACKEND=$BACKEND"
-    echo "SMART_MODE=$SMART_MODE"
-    echo "FALLBACK=$FALLBACK"
-    echo "BOOTTIME=$BOOTTIME"
-    echo "NOTIFY=$NOTIFY"
-    echo "NOTIFY_MODE=$NOTIFY_MODE"
+    echo "NOTIFY=0"
   } > "$CONF"
 }
 
@@ -142,8 +105,7 @@ logi() {
 # 必须在 fork 子进程之前调用（迁移只对当前进程生效，已存在的子进程不跟着走）。
 #
 # 默认静默：WebUI 每 3 秒轮询一次 status，每次都会调到这里，写日志会把 bypass.log
-# 刷满（还多一次 flash 写）。只有真正拉起常驻链的 bg-supervise 传 loud，每次
-# 只留一行明确的取证记录；失败一律记录，不管 loud 与否。
+# 刷满（还多一次 flash 写）。默认不记成功日志；失败一律记录。
 cg_escape() {
   _loud=${1:-}
   [ -w /sys/fs/cgroup/cgroup.procs ] || return 0
@@ -225,22 +187,6 @@ batt_info() {
   calc_power
 }
 
-# 停充判定：电池电流接近 0
-is_stopped() {
-  _c=${CUR#-}
-  case "$_c" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$_c" -lt 120000 ]
-}
-
-# 充电判定：明显在充电
-is_charging() {
-  case "$CUR" in
-    -*) _c=${CUR#-}; case "$_c" in ''|*[!0-9]*) return 1 ;; esac
-        [ "$_c" -gt 300000 ] ;;
-    *) return 1 ;;
-  esac
-}
-
 # 是否插着电：内建 read，usb.online 一次 1ms，再靠 VBUS / 状态字兜底
 on_charger() {
   _on=""
@@ -285,22 +231,14 @@ write_node() {
 
 # ---------------- smart_chg 官方停充位 ----------------
 
-# night_charging — 厂商"夜间充电"开关（兼容模式旁路）。
-# 实测（K70 12-15）：写 1 在 <80% 时无效（继续满速充），到 80% 才停充；
-# 写 0 立刻恢复。是真旁路（电池静置），
-# 但阈值锁死 80%，所以只在 LEVEL>=80 时作为 smart_chg 失败后的兜底。
-night_present() { [ -w "$NIGHT_CHARGING" ]; }
-night_set()      { night_present || return 1; write_node "$NIGHT_CHARGING" 1; }
-night_clear()    { night_present || return 1; write_node "$NIGHT_CHARGING" 0; }
-
 smart_present() { [ -e "$SMART_CHG" ] && [ -w "$SMART_CHG" ]; }
 
 smart_set() {          # $1 = 停充电量
   smart_present || return 1
-  v=$(printf '0x%x' $(( ($1 << 16) | SMART_MODE )) 2>/dev/null)
+  v=$(printf '0x%x' $(( ($1 << 16) | 3 )) 2>/dev/null)
   [ -z "$v" ] && return 1
   write_node "$SMART_CHG" "$v" || return 1
-  logi "smart_set $v (level=$1 mode=$SMART_MODE)"
+  logi "smart_set $v (level=$1)"
   return 0
 }
 
@@ -314,118 +252,9 @@ smart_clear() {        # 实测：只写 0 有时解不掉，必须先 0x2 再 0
   return 0
 }
 
-# 该写多少"停充电量"：
-#   auto     → THRESHOLD_ON（这时 LEVEL 已经 ≥ 阈值，写进去立刻生效）
-#   force_on → 当前电量（用户点"立即旁路"时不管阈值，马上停）
-smart_target_level() {
-  case "$MODE" in
-    force_on) lv=$LEVEL ;;
-    *)        lv=$THRESHOLD_ON ;;
-  esac
-  [ -z "$lv" ] && lv=80
-  [ "$lv" -lt 20 ] 2>/dev/null && lv=20
-  [ "$lv" -gt 100 ] 2>/dev/null && lv=100
-  echo "$lv"
-}
-
 read_bp() { if [ -f "$BPFILE" ]; then cat "$BPFILE" 2>/dev/null; else echo 0; fi; }
-# 唤醒壳 App 刷新通知。
-# MIUI 的 Greezer 会冻结 cached 进程并丢弃发给它的广播；先 am kill 掉这个冻结进程，
-# 再发广播时系统会拉起一个干净进程，广播就不会被丢。
-# App 是否在前台：oom_score_adj < 200 就是用户正看着的界面
-app_in_foreground() {
-  for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
-    _a=$(cat "/proc/$_p/oom_score_adj" 2>/dev/null)
-    [ -n "$_a" ] && [ "$_a" -lt 200 ] 2>/dev/null && return 0
-  done
-  return 1
-}
-
-wake_app() {
-  _act=${1:-io.github.mibypasscharge.CHECK}
-  _force=${2:-}
-  (
-    # daemon 一轮里 ONCH 变化 + write_bp 各调一次 wake_app，并发 am kill/broadcast
-    # 会互相打架（一个 kill 掉另一个刚拉起的进程）导致通知不出。
-    # 用 mkdir 做原子锁（toybox 的 flock 对子 shell fd 会报 Bad file descriptor）。
-    _lock="$DATA_DIR/.wake.lockdir"
-    # 自愈：子 shell 被杀会留下陈旧锁（实测卡过两天，导致所有唤醒被吞、通知不出）。
-    # 锁目录 mtime 超过 10 秒视为失效，强清后重建。
-    if [ -d "$_lock" ]; then
-      _lm=$(stat -c %Y "$_lock" 2>/dev/null)
-      case "$_lm" in ''|*[!0-9]*) _lm=0 ;; esac
-      _ln=$(date +%s 2>/dev/null)
-      if [ $((_ln - _lm)) -gt 10 ] 2>/dev/null; then rmdir "$_lock" 2>/dev/null; fi
-    fi
-    mkdir "$_lock" 2>/dev/null || exit 0
-    # 3 秒内已唤醒过就合并掉重复请求
-    _now=$(date +%s 2>/dev/null)
-    _last=$(cat "$DATA_DIR/.wake_at" 2>/dev/null)
-    case "$_last" in ''|*[!0-9]*) _last=0 ;; esac
-    # force（状态真变了）跳过去重：否则"插电→BP ON"两次 CHECK 里第二次被吞，
-    # App 只看到旧状态（旁路已关闭），之后没有广播再来纠正。
-    if [ "$_force" != "force" ] && [ $((_now - _last)) -lt 3 ] 2>/dev/null; then
-      rmdir "$_lock" 2>/dev/null
-      exit 0
-    fi
-    echo "$_now" > "$DATA_DIR/.wake_at" 2>/dev/null
-    # 前台不 kill（避免闪退）；后台先 kill 再广播，绕开 Greezer 冻结丢广播
-    if ! app_in_foreground; then
-      am kill io.github.mibypasscharge >/dev/null 2>&1
-      _i=0
-      while [ "$_i" -lt 12 ]; do
-        pidof io.github.mibypasscharge >/dev/null 2>&1 || break
-        sleep 0.1
-        _i=$((_i + 1))
-      done
-    fi
-    am broadcast -a "$_act" -n io.github.mibypasscharge/.PowerReceiver >/dev/null 2>&1
-    rmdir "$_lock" 2>/dev/null
-  ) &
-}
-
-# 通知是否还在（壳 App 的常驻通知 id=1001）。MIUI 划后台会连进程带通知一起清，
-# 用这个在守护轮询里检测，掉了就 wake_app 重发。
-notif_alive() {
-  dumpsys notification --noredact 2>/dev/null | grep -q 'io.github.mibypasscharge.*id=1001'
-}
-
-# 拔电后把 App 进程也收掉：通知已撤，留着只是占内存。
-# 前台不动（用户正看着），只在后台 cached 状态才杀。
-reap_app() {
-  (
-    # 前端用户正看着时不杀（避免闪退）；但之后退到后台就没人再触发 reap，
-    # 所以延迟 30 秒补查一次：那会儿已在前台就放弃，退到后台就补杀。
-    _kill_bg() {
-      app_in_foreground && return 1     # 1 = 没杀（前台）
-      for _p in $(pidof io.github.mibypasscharge 2>/dev/null); do
-        kill -9 "$_p" 2>/dev/null
-      done
-      return 0                           # 0 = 已杀（或本来就没进程）
-    }
-    sleep 2
-    _kill_bg && return 0
-    # 上面没杀成（当时在前台）：30 秒后再看一眼，退到后台就补杀
-    sleep 30
-    _kill_bg
-  ) &
-}
-
-
 write_bp() {
   echo "$1" > "$BPFILE" 2>/dev/null
-}
-
-# 守护是否活着：不能只看 kill -0（pid 会被复用），要认 /proc/<pid>/cmdline
-daemon_alive() {
-  [ -f "$DATA_DIR/daemon.pid" ] || return 1
-  _d=$(cat "$DATA_DIR/daemon.pid" 2>/dev/null)
-  [ -n "$_d" ] || return 1
-  [ -r "/proc/$_d/cmdline" ] || return 1
-  case "$(cat "/proc/$_d/cmdline" 2>/dev/null)" in
-    *bg-daemon.sh*) return 0 ;;
-  esac
-  return 1
 }
 
 # 输出状态 KV 到 stdout（WebUI 的 status 直接用它，拿到的是实时值，不是旧文件）
@@ -440,8 +269,6 @@ print_state() {
   echo "MODE=$MODE"
   echo "ENABLED=$ENABLED"
   echo "ON_CHARGER=$ONCH"
-  echo "BACKEND=$BACKEND"
   echo "PD_VERIFIED=$(cat "$PD_VERIFIED" 2>/dev/null || echo 0)"
-  [ "$1" = "ts" ] && echo "TS=$(date +%s)"
   return 0
 }

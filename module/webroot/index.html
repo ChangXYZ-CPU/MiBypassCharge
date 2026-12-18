@@ -91,66 +91,6 @@
     </div>
   </section>
 
-  <!-- 2.0.0-beta：状态通知/通知模式/插拔即时响应/巡检间隔/深睡计时修正 五项先隐藏（DOM 保留） -->
-  <section class="card" id="advancedCard" style="display:none">
-    <div class="row dim">
-      <div class="rowtext">
-        <div class="k">状态通知</div>
-        <div class="d" id="notifyDesc">已停用（2.0.0-beta）</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="notifyOn" disabled>
-        <span class="track"></span>
-      </label>
-    </div>
-    <div class="row dim" id="notifyModeRow" style="margin-top:14px">
-      <div class="rowtext">
-        <div class="k">通知模式</div>
-        <div class="d" id="notifyModeDesc">已停用（2.0.0-beta）</div>
-      </div>
-      <select id="notifyModeSel" class="modesel" disabled>
-        <option value="1">模式一</option>
-        <option value="2">模式二</option>
-      </select>
-    </div>
-    <div class="row dim" style="margin-top:14px">
-      <div class="rowtext">
-        <div class="k">插拔即时响应</div>
-        <div class="d" id="watchDesc">已停用（2.0.0-beta）</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="watchOn" disabled>
-        <span class="track"></span>
-      </label>
-    </div>
-    <div class="row dim" style="margin-top:14px">
-      <div class="rowtext">
-        <div class="k">巡检间隔</div>
-        <div class="d">已停用（2.0.0-beta）</div>
-      </div>
-      <div class="stepper">
-        <button class="step" id="pollMinus" type="button" disabled>−</button>
-        <b class="thwrap"><input id="pollNum" class="thnum" type="number" min="5" max="120" step="5" value="30" inputmode="numeric" disabled><i>秒</i></b>
-        <button class="step" id="pollPlus" type="button" disabled>+</button>
-      </div>
-    </div>
-    <div class="row dim" style="margin-top:14px">
-      <div class="rowtext">
-        <div class="k">深睡计时修正</div>
-        <div class="d" id="boottimeDesc">已停用（2.0.0-beta）</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="boottimeOn" disabled>
-        <span class="track"></span>
-      </label>
-    </div>
-  </section>
-
-  <!-- 2.0.0-beta：停充通道 / 守护进程 状态先隐藏（DOM 保留） -->
-  <section class="card info" id="infoCard" style="display:none">
-    <div class="kv"><span>停充通道</span><code id="nodeText">--</code></div>
-    <div class="kv"><span>守护进程</span><code id="daemonText">--</code></div>
-  </section>
   <section class="card">
     <div class="loghead">
       <span>运行日志</span>
@@ -179,12 +119,8 @@ window.__BG_VER__ = "2.0";
   var DATA = '/data/adb/MiBypassCharge';
   var CTL = 'sh ' + MOD + '/bin/bg-ctl.sh';
 
-  var state = {}, conf = {}, lastTs = 0, busy = false;
+  var state = {}, conf = {}, busy = false;
   var enBusy = false;        /* 总开关命令执行中：忽略/禁用第二次点击 */
-  var watchGraceUntil = 0;   /* 点开 watch 后的启动宽限期截止时间戳 */
-  var daemonGraceUntil = 0;  /* 操作总开关后的守护启动宽限期截止时间戳 */
-  var daemonMiss = 0;        /* 连续检测到"该在跑却不在"的次数，用于自动自愈 */
-  var lastBootTry = 0;       /* 上次自动拉起的时间戳，做限流 */
   /* PPS 按钮状态直接读 state.PD_VERIFIED，无需本地标记 */
   var pendingConf = {};      /* 乐观更新：已点击但后端未确认的配置，优先于 conf/state */
   var enabledIntent = null;  /* 用户刚点击的总开关目标值（'0'/'1'）。
@@ -282,7 +218,7 @@ window.__BG_VER__ = "2.0";
     var bp = bpFlag && stopped && enabledOn;
 
     /* 状态判定顺序：有没有插电 > 是否旁路 > 是否充电
-       2.0.0-beta 只保留「充电 / 旁路」两个主状态，外加「已插电 · 未充电」中间态；
+       2.0.0 只保留「充电 / 旁路」两个主状态，外加「已插电 · 未充电」中间态；
        补电由驱动自己按窄迟滞完成，不再显示「补电中」（旁路中 status 会滞后，不能拿它当充电依据） */
     var st, pill, color;
     if (!plugged) {
@@ -355,33 +291,11 @@ window.__BG_VER__ = "2.0";
       ? '开：充到设定电量开启旁路；关：正常充电'
       : '已关闭：不会停充，插多少充多少';
 
-    var bk = state.BACKEND || conf.BACKEND || 'smartchg';
-    $('nodeText').textContent = bk === 'smartchg' ? 'smart_chg' : bk;  /* 配置存 smartchg，显示补下划线 */
-
-    /* v2.0.0-beta：后台守护已停用，状态行固定显示 */
-    var dv = $('daemonText');
-    dv.textContent = '已停用（2.0.0-beta）'; dv.style.color = '#8e8e93';
-
-    /* 两个开关的视觉完全由"乐观值 vconf"决定，无条件同步：
-       不能加 disabled 判断，否则某帧 disabled 为真时复选框停在原生旧态，
-       出现"描述已变已关闭、开关还是蓝色"的不一致。
-       String() 包一下防 conf 里是数字 0 时严格比较 !== '0' 误判。
-       enabledIntent 优先级最高：配置回读的"旧值窗口"期间也不许画反向状态。 */
+    /* 开关视觉完全由乐观值 vconf 决定；enabledIntent 优先级最高。 */
     var enabledWant = enabledIntent !== null ? enabledIntent
                     : (vconf.ENABLED !== undefined ? vconf.ENABLED : '1');
     $('enabled').checked = String(enabledWant) !== '0';
     $('enabled').disabled = enBusy;
-    /* v2.0.0-beta：通知 / 监听已停用，统一画成关闭且置灰 */
-    $('watchOn').checked = false;
-    $('notifyOn').checked = false;
-    $('notifyModeSel').value = String(vconf.NOTIFY_MODE !== undefined ? vconf.NOTIFY_MODE : '2');
-    $('boottimeOn').checked = String(vconf.BOOTTIME !== undefined ? vconf.BOOTTIME : '1') !== '0';
-    $('notifyDesc').textContent = '已停用（2.0.0-beta）';
-    $('notifyModeDesc').textContent = '已停用（2.0.0-beta）';
-    $('watchDesc').textContent = '已停用（2.0.0-beta）';
-    $('boottimeDesc').textContent = '已停用（2.0.0-beta）';
-    /* 通知模式行不再随通知开关隐藏，保留置灰显示 */
-    $('notifyModeRow').style.display = '';
   }
 
   /* ---------------- 拉数据 ---------------- */
@@ -394,7 +308,7 @@ window.__BG_VER__ = "2.0";
       if (txt === '__EXEC_ERR__') { $('stateText').textContent = 'JS 桥异常'; return; }
       var o = parseKV(txt);
       if (o.LEVEL !== undefined) {
-        state = o; lastTs = num(o.TS, 0);
+        state = o;
         /* status 里的 ENABLED 也是直接读配置文件，且每 3 秒就有一次；
            conf 只在初始化/用户操作时读。磁贴改了总开关时 conf 不会变，
            于是界面一直按旧值显示（开关不联动）。没有本地意图时以 status 为准。 */
@@ -415,7 +329,6 @@ window.__BG_VER__ = "2.0";
       var vconf = {}; for (var k in conf) vconf[k] = conf[k];
       for (var pk in pendingConf) vconf[pk] = pendingConf[pk];
       $('thNum').value = num(vconf.THRESHOLD_ON, 80);
-      $('pollNum').value = num(vconf.CHECK_INTERVAL, 30);
       render();
     });
   }
@@ -492,8 +405,6 @@ window.__BG_VER__ = "2.0";
       pendingConf.ENABLED = String(v);
       /* 意图值：配置回读可能读到落盘前的旧值，操作完成前以它为准 */
       enabledIntent = String(v);
-      /* 开总开关后守护要几百 ms 才起来，给个宽限避免瞬间报"未响应" */
-      if (v === 1) daemonGraceUntil = Date.now() + 12000;
       render();
       nextFrame(function () {
         sh(CTL + ' set ENABLED ' + v).then(function (r) {
@@ -505,7 +416,7 @@ window.__BG_VER__ = "2.0";
               toast(t.slice(4) || '设置失败', true);
             });
           }
-          /* 同 WATCH：先读后以目标值兜底，避免读回旧配置导致开关弹回 */
+          /* 先读后以目标值兜底，避免读回旧配置导致开关弹回 */
           return loadConf().then(function () {
             conf.ENABLED = String(v);
             delete pendingConf.ENABLED;
@@ -524,123 +435,6 @@ window.__BG_VER__ = "2.0";
       });
     });
 
-    /* 状态通知开关 */
-    $('notifyOn').addEventListener('change', function () {
-      var v = this.checked ? 1 : 0;
-      pendingConf.NOTIFY = String(v);
-      render();
-      nextFrame(function () {
-        sh(CTL + ' set NOTIFY ' + v).then(function (r) {
-          var t = (r || '').trim();
-          if (/^ERR/.test(t)) {
-            toast(t.slice(4) || '设置失败', true);
-            delete pendingConf.NOTIFY;
-            return loadConf();
-          }
-          toast('状态通知已' + (v ? '开启' : '关闭'));
-          return loadConf().then(function () {
-            conf.NOTIFY = String(v);
-            delete pendingConf.NOTIFY;
-            render();
-          });
-        });
-      });
-    });
-
-    /* 通知模式（模式一/模式二） */
-    $('notifyModeSel').addEventListener('change', function () {
-      var v = this.value;
-      pendingConf.NOTIFY_MODE = String(v);
-      render();
-      nextFrame(function () {
-        sh(CTL + ' set NOTIFY_MODE ' + v).then(function (r) {
-          var t = (r || '').trim();
-          if (/^ERR/.test(t)) {
-            toast(t.slice(4) || '设置失败', true);
-            delete pendingConf.NOTIFY_MODE;
-            return loadConf();
-          }
-          toast('通知模式已切换为模式' + (v === '1' ? '一' : '二'));
-          return loadConf().then(function () {
-            conf.NOTIFY_MODE = String(v);
-            delete pendingConf.NOTIFY_MODE;
-            render();
-          });
-        });
-      });
-    });
-
-    /* 深睡计时修正（v1.8.4 BOOTTIME） */
-    $('boottimeOn').addEventListener('change', function () {
-      var v = this.checked ? 1 : 0;
-      pendingConf.BOOTTIME = String(v);
-      render();
-      nextFrame(function () {
-        sh(CTL + ' set BOOTTIME ' + v).then(function (r) {
-          var t = (r || '').trim();
-          if (/^ERR/.test(t)) {
-            toast(t.slice(4) || '设置失败', true);
-            delete pendingConf.BOOTTIME;
-            return loadConf();
-          }
-          toast('深睡计时修正已' + (v ? '开启' : '关闭'));
-          return loadConf().then(function () {
-            conf.BOOTTIME = String(v);
-            delete pendingConf.BOOTTIME;
-            render();
-          });
-        });
-      });
-    });
-
-    /* 插拔监听开关 */
-    $('watchOn').addEventListener('change', function () {
-      var v = this.checked ? 1 : 0;
-      pendingConf.WATCH = String(v);
-      /* 打开时给一个启动宽限期，避免异步启动期间闪现"启动失败" */
-      if (v === 1) watchGraceUntil = Date.now() + 8000;
-      render();
-      nextFrame(function () {
-        sh(CTL + ' set WATCH ' + v).then(function (r) {
-          var t = (r || '').trim();
-          if (/^ERR/.test(t)) {
-            toast(t.slice(4) || '设置失败', true);
-            delete pendingConf.WATCH;   /* 失败才回滚 */
-            return loadConf();
-          }
-          toast('插拔即时响应已' + (v ? '开启' : '关闭'));
-          /* 成功：先读配置，再以用户目标值兜底覆盖后删 pending，
-             防止 loadConf 读到旧值时开关被拨回（录屏里关掉又弹回蓝的 bug） */
-          return loadConf().then(function () {
-            conf.WATCH = String(v);
-            delete pendingConf.WATCH;
-            render();
-          });
-        }).then(function () { refreshState(); });
-      });
-    });
-
-    /* 巡检间隔：−/+ 和数字框，5~120 秒 */
-    var pollBox = $('pollNum');
-    function applyPoll(v) {
-      v = Math.max(5, Math.min(120, parseInt(v, 10) || 30));
-      v = Math.round(v / 5) * 5;
-      pollBox.value = v;              /* 立即跟手 */
-      pendingConf.CHECK_INTERVAL = String(v);
-      nextFrame(function () {
-        sh(CTL + ' set CHECK_INTERVAL ' + v).then(function () {
-          delete pendingConf.CHECK_INTERVAL;
-          return loadConf();
-        });
-      });
-    }
-    $('pollMinus').addEventListener('click', function () { applyPoll((parseInt(pollBox.value, 10) || 30) - 5); });
-    $('pollPlus').addEventListener('click', function () { applyPoll((parseInt(pollBox.value, 10) || 30) + 5); });
-    pollBox.addEventListener('change', function () { applyPoll(this.value); });
-    pollBox.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { this.blur(); applyPoll(this.value); }
-    });
-
     var numBox = $('thNum');
     var thTimer = null;   /* 连点消抖定时器 */
     var thToken = 0;      /* 每次点击自增，旧请求完成时发现被取代就不再回写 UI */
@@ -653,26 +447,24 @@ window.__BG_VER__ = "2.0";
       return Math.max(20, Math.min(100, n));
     }
 
-    function commitThreshold(v, off, token) {
+    function commitThreshold(v, token) {
       if (thBusy) {
-        thQueue = { v: v, off: off, token: token };
+        thQueue = { v: v, token: token };
         return;
       }
       thBusy = true;
       sh(CTL + ' set THRESHOLD_ON ' + v)
-        .then(function () { return sh(CTL + ' set THRESHOLD_OFF ' + off); })
         .then(function () {
           if (thQueue) {
             var q = thQueue;
             thQueue = null;
             thBusy = false;
-            commitThreshold(q.v, q.off, q.token);
+            commitThreshold(q.v, q.token);
             return;
           }
           thBusy = false;
           if (token !== thToken) return;   /* 已被更新的点击取代，交给新请求收尾 */
           delete pendingConf.THRESHOLD_ON;
-          delete pendingConf.THRESHOLD_OFF;
           /* 阈值调整不弹 toast：数字框本身已经变了，重复提示反而打断操作 */
           return loadConf();
         });
@@ -681,16 +473,14 @@ window.__BG_VER__ = "2.0";
     function applyThreshold(v) {
       v = thClamp(v);
       numBox.value = v;               /* 立即跟手 */
-      var off = Math.max(10, v - 5);
       pendingConf.THRESHOLD_ON = String(v);
-      pendingConf.THRESHOLD_OFF = String(off);
       var token = ++thToken;
       if (thTimer) clearTimeout(thTimer);
       /* 连点期间只更新界面，停手约 450ms 后才把最后一个值写入配置/驱动；
          写入串行执行，旧的异步回读不会再把数字框改回旧值（弹回/来回闪）。 */
       thTimer = setTimeout(function () {
         thTimer = null;
-        commitThreshold(v, off, token);
+        commitThreshold(v, token);
       }, 450);
     }
 

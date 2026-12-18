@@ -1,8 +1,8 @@
 #!/system/bin/sh
-# service.sh — 开机一次性应用限值（2.0.0-beta）
+# service.sh — 开机一次性应用限值（2.0.0）
 #
-# v2.0.0-beta：不再拉起 bg-supervise / bg-daemon / bg-watch。
-# 这里只装壳 App、清理旧版残留进程，然后让 bg-ctl boot 把阈值写进 smart_chg 一次，
+# v2.0.0：不再拉起任何后台守护/监听。
+# 这里只装壳 App，然后让 bg-ctl boot 把阈值写进 smart_chg 一次，
 # 之后由驱动自己到点停充、按自带窄迟滞补电。
 
 MODDIR=${0%/*}
@@ -52,23 +52,9 @@ if [ -f "$APP_APK" ] && [ -n "$APP_VER" ]; then
   fi
 fi
 
-# 清掉上一次残留（重启后 pid 文件还在的情况）
-if [ -f "$DATA/supervisor.pid" ]; then
-  _o=$(cat "$DATA/supervisor.pid" 2>/dev/null)
-  [ -n "$_o" ] && kill "$_o" 2>/dev/null
-  sleep 1
-fi
-# 按脚本名匹配（pid 会被复用，只看 pid 不可靠）
-pkill -f "bg-watch.sh" 2>/dev/null
-pkill -f "bg-supervise.sh" 2>/dev/null
-pkill -f "bg-daemon.sh" 2>/dev/null
-pkill -f "bg-full-watch.sh" 2>/dev/null
-sleep 1
-
-# 开机清掉上次遗留的锁（pid 会被复用，留着只会误导）
-rm -rf "$DATA/.watch.lock" 2>/dev/null
+# 开机清掉上次遗留的本次充满锁/输出（重启后进程已不在）
 rm -rf "$DATA/.fullwatch.lock" "$DATA/.fullwatch.out" 2>/dev/null
 
 # 统一交给 bg-ctl boot：ENABLED=0 时只恢复充电；ENABLED=1 时只写一次驱动节点。
-# 2.0.0-beta 两种情况都不留常驻进程。
+# 2.0.0 两种情况都不留常驻进程。
 MODDIR="$MODDIR" sh "$MODDIR/bin/bg-ctl.sh" boot >/dev/null 2>&1

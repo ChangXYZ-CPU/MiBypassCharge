@@ -21,14 +21,15 @@ apk = os.environ.get('APK') or os.path.join(
     'apk', 'debug', 'app-debug.apk')
 if not os.path.isfile(apk):
     print('!! 找不到壳 App APK:', apk); sys.exit(1)
-README = """MiBypassCharge — 旁路供电守护 (K70)
+README = """MiBypassCharge — 旁路供电 (K70)
 版本: %s
 
-插电后充到设定电量就停充，手机改由适配器直供（电池 0W），
-低于恢复点再继续充。停充走小米官方 smart_chg 位，
+插电后充到设定电量就停充，手机改由适配器直供（电池 0W）；
+低于阈值后由充电驱动自行补电。停充走小米官方 smart_chg 位，
 与安全中心「导航断充保护」同款，驱动自保持，拔插不丢。
 
-KernelSU 模块：脚本守护 + WebUI，并内置一个壳 App（用于旁路状态通知，首次开机自动安装）。
+2.0.0：后台守护/监听/通知已移除；「本次充满」为临时操作（拔电后恢复阈值）。
+KernelSU 模块：脚本 + WebUI，并内置一个壳 App（用于打开 WebUI 与磁贴，首次开机自动安装）。
 适配 Redmi K70（vermeer / HyperOS 2 / Android 15）；其他机型未测试。
 
 开源地址: https://github.com/ChangXYZ-CPU/MiBypassCharge

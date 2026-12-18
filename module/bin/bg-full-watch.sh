@@ -3,8 +3,8 @@
 #
 # 由 bg-ctl full 拉起：监听 battery_status 事件的 plugged 字段；
 # 听到拔电（plugged=0）→ 恢复 MODE=auto、把 THRESHOLD_ON 写回 smart_chg、bp_on=1，
-# 然后退出。无周期巡检、无看门狗（2.0.0-beta 设计取舍：漏事件时留着 full，重启复位）。
-# 不调用 wake_app/wake_daemon，不影响通知与旧守护链。
+# 然后退出。无周期巡检、无看门狗（2.0.0 设计取舍：漏事件时留着 full，重启复位）。
+# 不通知 App、不拉起其他进程。
 
 MODDIR=${MODDIR:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}
 DATA_DIR=${DATA_DIR_OVERRIDE:-/data/adb/MiBypassCharge}

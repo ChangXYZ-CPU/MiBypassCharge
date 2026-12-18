@@ -6,15 +6,8 @@
 
 DATA=/data/adb/MiBypassCharge
 
-# 先停 supervisor，否则它 5 秒后又把守护拉起来，复位会被重新写回去
-[ -f "$DATA/supervisor.pid" ] && kill "$(cat "$DATA/supervisor.pid" 2>/dev/null)" 2>/dev/null
-[ -f "$DATA/daemon.pid" ] && kill "$(cat "$DATA/daemon.pid" 2>/dev/null)" 2>/dev/null
 # 本次充满的拔电 watch（连同它启动的 logcat 子进程）也要先停掉
 [ -f "$DATA/.fullwatch.lock/lcpid" ] && kill "$(cat "$DATA/.fullwatch.lock/lcpid" 2>/dev/null)" 2>/dev/null
-# 按脚本名匹配（pid 会被复用，只看 pid 不可靠）
-pkill -f "bg-watch.sh" 2>/dev/null
-pkill -f "bg-supervise.sh" 2>/dev/null
-pkill -f "bg-daemon.sh" 2>/dev/null
 pkill -f "bg-full-watch.sh" 2>/dev/null
 rm -rf "$DATA/.fullwatch.lock" "$DATA/.fullwatch.out" 2>/dev/null
 sleep 2
@@ -31,6 +24,8 @@ fi
 
 # 2) 输入挂起（兜底模式留下的）
 [ -w "$QB/input_suspend" ] && echo 0 > "$QB/input_suspend" 2>/dev/null
+# 老版本 night_charging 兜底可能留下 1
+[ -w "$QB/night_charging" ] && echo 0 > "$QB/night_charging" 2>/dev/null
 
 # 3) 老节点（K70 上不存在，留着给别的机型）
 [ -w /sys/class/qcom-battery/restricted_charging ] && echo 0 > /sys/class/qcom-battery/restricted_charging 2>/dev/null
