@@ -91,7 +91,7 @@ bash build.sh                       # 生成 MiBypassCharge-v<版本>.zip
 `smart_chg` 是小米/红米部分机型存在的充电保护位，K70 外的机型可能也有同样的接口，**但是不一定可以稳定使用**。满足以下条件的设备**理论上可能可用，尝试可能存在风险**：
 
 > 2.0 之后版本已不再回退 `night_charging` / `input_suspend`，只依赖 `smart_chg`，兼容范围比 1.9.x 更窄。
-> **走兼容的设备需使用推荐 1.9.2 版本**。
+> **走兼容的设备需使用 1.9.2 版本**（限制是只在80%电量之上生效）。
 
 - KernelSU v3.x（WebUI 依赖 `window.ksu`）
 - 高通平台，`/sys/class/qcom-battery/smart_chg` 节点存在且可写
