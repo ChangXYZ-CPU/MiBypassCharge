@@ -11,7 +11,7 @@
 
   <header class="top">
     <div class="brand">
-      <div class="logo">
+      <div class="logo" id="logo">
         <svg viewBox="0 0 66 66" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <!-- 与 App 图标同一套：蓝底圆角 + 下半实心 + 上半统一 20% 白 + 居中截断线 -->
           <path d="M16 0 L50 0 Q66 0 66 16 L66 50 Q66 66 50 66 L16 66 Q0 66 0 50 L0 16 Q0 0 16 0 Z" fill="#3B82F6"/>
@@ -27,7 +27,7 @@
         <p class="sub" id="deviceInfo">—</p>
       </div>
     </div>
-    <div class="pill" id="pill"><i></i><span id="pillText">连接中</span></div>
+    <div class="pill" id="pill" role="button" title="点按消除闪烁 · 长按设置快充提示电量"><i></i><span id="pillText">连接中</span></div>
   </header>
 
   <section class="card hero">
@@ -91,7 +91,7 @@
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="logCard" hidden>
     <div class="loghead">
       <span>运行日志</span>
       <button class="mini" id="btnLog">刷新</button>
@@ -103,6 +103,16 @@
     <p>基于 Redmi K70（HyperOS 2）开发，效果以实际电流为准。<br>停充走小米驱动 smart_chg 官方位，由驱动自行维持；后台守护、监听与通知暂已停用。</p>
   </footer>
 
+</div>
+
+<!-- 长按胶囊弹出的快充提示电量选择框 -->
+<div class="mask" id="fastMask" hidden>
+  <div class="dlg">
+    <div class="dlgt">快充提示电量</div>
+    <div class="dlgsub">插电时不高于该电量提示「快充加速」</div>
+    <div class="dlgopts" id="fastOpts"></div>
+    <button class="mini" id="fastClose" type="button">取消</button>
+  </div>
 </div>
 
 <!-- 校验完成后的反馈提示（不是点击瞬间弹，避免误以为重复响应） -->
@@ -120,6 +130,11 @@ window.__BG_VER__ = "2.0";
   var CTL = 'sh ' + MOD + '/bin/bg-ctl.sh';
 
   var state = {}, conf = {}, busy = false;
+  var fastTh = 'null';       /* 安全中心「快充加速通知」电量下限（'null'=默认20% / '10'..'100'） */
+  var fastNoti = '1';        /* 通知总开关：'1'=开，'0'=关闭（宫格「关闭」档） */
+  var healBusy = false, healAt = 0;  /* 开机 smart_chg 被清零时的自动重申节流 */
+  var manualHealBusy = false;        /* 手动去闪执行中：禁止 maybeHeal 插手写 smart_chg */
+  var logVisible = false;            /* 运行日志默认折叠，长按 logo 展开 */
   var enBusy = false;        /* 总开关命令执行中：忽略/禁用第二次点击 */
   /* PPS 按钮状态直接读 state.PD_VERIFIED，无需本地标记 */
   var pendingConf = {};      /* 乐观更新：已点击但后端未确认的配置，优先于 conf/state */
@@ -184,6 +199,7 @@ window.__BG_VER__ = "2.0";
     else setTimeout(cb, 0);
   }
   function $(id) { return document.getElementById(id); }
+  function cssvar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   function num(v, d) { var n = parseFloat(v); return isNaN(n) ? d : n; }
 
   function parseKV(txt) {
@@ -216,8 +232,13 @@ window.__BG_VER__ = "2.0";
     var enabledOn = String(enabledIntent !== null ? enabledIntent
                     : (vconf.ENABLED === undefined ? '1' : vconf.ENABLED)) !== '0';
     var bp = bpFlag && stopped && enabledOn;
+    /* 实测开机后驱动/安全中心可能把 smart_chg 清零，而配置仍是 ENABLED=1。
+       SMART_CHG 节点归零就显式标「未生效」，并交由 maybeHeal 自动重申一次。 */
+    var smartRaw = String(state.SMART_CHG === undefined ? '' : state.SMART_CHG).trim().toLowerCase();
+    var smartOff = (smartRaw === '' || smartRaw === '0' || smartRaw === '0x0');
+    var ineffective = !!(enabledOn && lvmode === 'auto' && plugged && smartOff);
 
-    /* 状态判定顺序：有没有插电 > 是否旁路 > 是否充电
+    /* 状态判定顺序：有没有插电 > 是否生效 > 是否旁路 > 是否充电
        2.0.0 只保留「充电 / 旁路」两个主状态，外加「已插电 · 未充电」中间态；
        补电由驱动自己按窄迟滞完成，不再显示「补电中」（旁路中 status 会滞后，不能拿它当充电依据） */
     var st, pill, color;
@@ -225,14 +246,18 @@ window.__BG_VER__ = "2.0";
       st = '未插电';
       pill = '未插电';
       color = '#4b4b55';
+    } else if (ineffective) {
+      st = '旁路未生效';
+      pill = '未生效';
+      color = '#ff9f0a';
     } else if (bp) {
       st = '旁路中';
       pill = '旁路中';
-      color = '#3b82f6';
+      color = cssvar('--blue');
     } else if (charging) {
       st = '充电中';
       pill = '充电中';
-      color = '#30d158';
+      color = cssvar('--green');
     } else {
       st = '已插电 · 未充电';
       pill = '已插电';
@@ -245,7 +270,7 @@ window.__BG_VER__ = "2.0";
 
     $('level').textContent = lv ? lv : '--';
     $('stateText').textContent = st;
-    $('pill').className = 'pill' + (!plugged ? '' : (bp ? ' on' : (charging ? ' charging' : ' warn')));
+    $('pill').className = 'pill' + (!plugged ? '' : (ineffective ? ' warn' : (bp ? ' on' : (charging ? ' charging' : ' warn'))));
     $('pillText').textContent = pill;
 
     /* 功率、电流统一按「充电为正、放电为负」显示（和 Scene 一致） */
@@ -317,8 +342,49 @@ window.__BG_VER__ = "2.0";
           conf.ENABLED = o.ENABLED;
         }
         render();
+        maybeHeal();
       }
       else { $('stateText').textContent = txt ? '状态读取失败' : '脚本未就绪'; }
+    });
+  }
+
+  /* 开机后若 smart_chg 被清零，界面打开/轮询时自动重申一次（不是常驻进程）。
+     15 秒内不重复，避免节点确实不可写时每 3 秒反复写。 */
+  function maybeHeal() {
+    if (healBusy || manualHealBusy || document.hidden) return;
+    var now = Date.now();
+    if (now - healAt < 15000) return;
+    var en = String(state.ENABLED === undefined ? '1' : state.ENABLED) !== '0';
+    var m = state.MODE || conf.MODE || 'auto';
+    var raw = String(state.SMART_CHG === undefined ? '' : state.SMART_CHG).trim().toLowerCase();
+    if (!en || m !== 'auto' || state.ON_CHARGER !== '1' ||
+        !(raw === '' || raw === '0' || raw === '0x0')) return;
+    healAt = now;
+    healBusy = true;
+    sh(CTL + ' reassert').then(function (r) {
+      if (/^ERR/.test((r || '').trim())) return;
+      return refreshState();
+    }).then(function () { healBusy = false; });
+  }
+
+  function markFastOpt() {
+    var cur = fastNoti === '0' ? 'off' : fastTh;
+    var opts = $('fastOpts').querySelectorAll('.opt');
+    for (var i = 0; i < opts.length; i++) {
+      opts[i].classList.toggle('sel', opts[i].getAttribute('data-v') === cur);
+    }
+  }
+
+  function loadFastTh() {
+    return sh(CTL + ' fastnotify get').then(function (t) {
+      var m = /FAST_TH=(\d+|null)/.exec(t || '');
+      var n = /FAST_NOTI=(\d+)/.exec(t || '');
+      if (m) {
+        /* 键不存在(null) 或显式 20% 都等同于系统默认，统一显示「默认」 */
+        fastTh = (m[1] === 'null' || m[1] === '20') ? 'null' : m[1];
+      }
+      if (n) fastNoti = n[1];
+      markFastOpt();
     });
   }
 
@@ -334,6 +400,7 @@ window.__BG_VER__ = "2.0";
   }
 
   function loadLog() {
+    if (!logVisible) return Promise.resolve();
     return sh(CTL + ' log 40 2>/dev/null').then(function (t) {
       var el = $('log');
       el.textContent = (t && t !== '__NOAPI__') ? t : '（无日志）';
@@ -396,6 +463,105 @@ window.__BG_VER__ = "2.0";
     $('btnToggle').addEventListener('click', doToggle);
     $('btnPps').addEventListener('click', doPps);
     $('btnLog').addEventListener('click', loadLog);
+
+    /* 长按 logo 展开/折叠运行日志（默认折叠，不占版面） */
+    var logo = $('logo'), holdTimer = null;
+    function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+    function startHold() {
+      cancelHold();
+      holdTimer = setTimeout(function () {
+        holdTimer = null;
+        logVisible = !logVisible;
+        $('logCard').hidden = !logVisible;
+        document.body.classList.toggle('log-open', logVisible);
+        if (logVisible) loadLog();
+      }, 600);
+    }
+    logo.addEventListener('touchstart', startHold, { passive: true });
+    logo.addEventListener('touchend', cancelHold);
+    logo.addEventListener('touchcancel', cancelHold);
+    logo.addEventListener('mousedown', startHold);
+    logo.addEventListener('mouseup', cancelHold);
+    logo.addEventListener('mouseleave', cancelHold);
+
+    /* 胶囊：点按消除闪烁；长按弹出快充提示电量选择框 */
+    var pill = $('pill'), pillHold = null, pillLong = false;
+    function pillCancel() { if (pillHold) { clearTimeout(pillHold); pillHold = null; } }
+    function pillDown() {
+      pillCancel();
+      pillLong = false;
+      pillHold = setTimeout(function () {
+        pillHold = null;
+        pillLong = true;
+        $('fastMask').hidden = false;
+        markFastOpt();
+      }, 600);
+    }
+    pill.addEventListener('touchstart', pillDown, { passive: true });
+    pill.addEventListener('mousedown', pillDown);
+    pill.addEventListener('touchend', pillCancel);
+    pill.addEventListener('mouseup', pillCancel);
+    pill.addEventListener('touchcancel', pillCancel);
+    pill.addEventListener('mouseleave', pillCancel);
+    pill.addEventListener('click', function () {
+      if (pillLong) { pillLong = false; return; }
+      if (busy || manualHealBusy || !$('fastMask').hidden) return;
+      var en = String(enabledIntent !== null ? enabledIntent
+                    : (conf.ENABLED === undefined ? '1' : conf.ENABLED)) !== '0';
+      var full = (pendingConf.MODE || state.MODE || conf.MODE || 'auto') === 'full';
+      if (!en || full) return;
+      busy = true;
+      manualHealBusy = true;
+      render();
+      sh(CTL + ' heal').then(function (r) {
+        var t = (r || '').trim();
+        if (/^ERR/.test(t)) toast(t.slice(4) || '复位失败', true);
+        else toast('已复位');
+        return refreshState();
+      }).then(function () {
+        busy = false;
+        manualHealBusy = false;
+        render();
+      });
+    });
+
+    /* 快充提示电量弹窗：默认 + 关闭 + 10/20/.../100，共 12 档正好 3×4 宫格 */
+    var opts = $('fastOpts');
+    function addOpt(v, label) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.setAttribute('data-v', v);
+      b.textContent = label;
+      b.addEventListener('click', function () {
+        var oldTh = fastTh, oldNoti = fastNoti;
+        if (v === 'off') fastNoti = '0';
+        else { fastTh = v; fastNoti = '1'; }
+        markFastOpt();
+        var cmd = (v === 'off') ? (CTL + ' fastnotify off')
+                : (v === 'null') ? (CTL + ' fastnotify reset')
+                : (CTL + ' fastnotify set ' + v);
+        sh(cmd).then(function (r) {
+          var t = (r || '').trim();
+          $('fastMask').hidden = true;
+          if (/^ERR/.test(t)) {
+            fastTh = oldTh; fastNoti = oldNoti;
+            markFastOpt();
+            toast(t.slice(4) || '设置失败', true);
+          } else {
+            toast(v === 'off' ? '已关闭快充提示'
+                : v === 'null' ? '已恢复默认（20%）'
+                : '快充提示已设为 ' + v + '%');
+          }
+        });
+      });
+      opts.appendChild(b);
+    }
+    addOpt('null', '默认');
+    addOpt('off', '关闭');
+    for (var p = 10; p <= 100; p += 10) addOpt(String(p), p + '%');
+    $('fastClose').addEventListener('click', function () { $('fastMask').hidden = true; });
+    $('fastMask').addEventListener('click', function (e) {
+      if (e.target === this) this.hidden = true;
+    });
 
     $('enabled').addEventListener('change', function () {
       if (enBusy) return;              /* 上一次总开关命令还没完成，忽略第二次 */
@@ -516,9 +682,9 @@ window.__BG_VER__ = "2.0";
   function boot() {
     bind();
     loadDeviceInfo();
-    loadConf().then(refreshState).then(loadLog);
+    loadConf().then(refreshState).then(loadLog).then(loadFastTh);
     setInterval(refreshState, 3000);
-    setInterval(function () { if (!document.hidden) loadLog(); }, 9000);
+    setInterval(function () { if (logVisible && !document.hidden) loadLog(); }, 9000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

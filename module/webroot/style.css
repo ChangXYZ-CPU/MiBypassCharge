@@ -6,9 +6,11 @@
   --text:#f2f2f7;
   --dim:#8b8b93;
   --dim2:#5f5f68;
+  /* 蓝/绿全站只保留这两个基色，rgba 与其保持同色号 */
   --blue:#3b82f6;
-  --blue2:#60a5fa;
-  --green:#30d158;
+  --blue-rgb:59,130,246;
+  --green:#2ea043;
+  --green-rgb:46,160,67;
   --orange:#ff9f0a;
   --red:#ff453a;
 }
@@ -23,6 +25,9 @@ input,textarea,pre#log{
 
 html,body{
   margin:0;padding:0;
+  height:100%;
+  overflow:hidden;
+  overscroll-behavior:none;
   background:var(--bg);
   color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","PingFang SC","Noto Sans CJK SC",sans-serif;
@@ -33,8 +38,15 @@ html,body{
 .wrap{
   max-width:520px;
   margin:0 auto;
-  padding:20px 16px 40px;
+  height:100dvh;
+  box-sizing:border-box;
+  padding:20px 16px 24px;
+  display:flex;flex-direction:column;
+  overflow:hidden;
 }
+/* 长按 logo 展开日志时才放开滚动（仍不显示滚动条） */
+body.log-open{overflow:auto;overscroll-behavior:auto}
+body.log-open .wrap{height:auto;min-height:100dvh;overflow:visible}
 
 /* ---------- 顶部 ---------- */
 .top{
@@ -44,10 +56,10 @@ html,body{
 .brand{display:flex;align-items:center;gap:12px}
 .logo{
   width:38px;height:38px;border-radius:12px;
-  background:#3B82F6;                 /* 与 App 图标同色，渐变交给 SVG */
+  background:var(--blue);             /* 与 App 图标同色，渐变交给 SVG */
   position:relative;
   overflow:hidden;
-  box-shadow:0 6px 18px rgba(59,130,246,.35);
+  box-shadow:0 6px 18px rgba(var(--blue-rgb),.35);
 }
 .logo svg{width:100%;height:100%;display:block}
 h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.3px}
@@ -59,17 +71,46 @@ h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.3px}
   background:var(--card2);
   font-size:12px;color:var(--dim);
   border:1px solid var(--line);
+  cursor:pointer;
 }
 .pill i{
   width:7px;height:7px;border-radius:50%;background:var(--dim2);
   display:block;
 }
-.pill.on{color:var(--blue2);border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}
+.pill.on{color:var(--blue);border-color:rgba(var(--blue-rgb),.45);background:rgba(var(--blue-rgb),.12)}
 .pill.on i{background:var(--blue);box-shadow:0 0 8px var(--blue)}
-.pill.charging{color:#7ee2a0;border-color:rgba(48,209,88,.45);background:rgba(48,209,88,.12)}
+.pill.charging{color:var(--green);border-color:rgba(var(--green-rgb),.45);background:rgba(var(--green-rgb),.12)}
 .pill.charging i{background:var(--green);box-shadow:0 0 8px var(--green)}
 .pill.warn{color:#ffbf5a;border-color:rgba(255,159,10,.45);background:rgba(255,159,10,.12)}
 .pill.warn i{background:var(--orange)}
+
+#logCard[hidden]{display:none}
+#fastMask[hidden]{display:none}
+
+/* 长按胶囊弹出的电量选择框 */
+.mask{
+  position:fixed;inset:0;z-index:10000;
+  background:rgba(0,0,0,.62);
+  display:flex;align-items:center;justify-content:center;
+  padding:20px;
+}
+.dlg{
+  width:100%;max-width:320px;
+  background:var(--card);border:1px solid var(--line);
+  border-radius:20px;padding:20px;
+  box-shadow:0 16px 48px rgba(0,0,0,.5);
+}
+.dlgt{font-size:17px;font-weight:650;color:var(--text)}
+.dlgsub{font-size:11.5px;color:var(--dim);margin:4px 0 16px;line-height:1.5}
+.dlgopts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.opt{
+  height:40px;border:none;border-radius:12px;
+  background:rgba(255,255,255,.08);color:var(--text);
+  font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;
+}
+.opt:active{background:rgba(255,255,255,.16)}
+.opt.sel{background:var(--blue);color:#fff}
+#fastClose{width:100%;height:38px}
 
 /* ---------- 卡片 ---------- */
 .card{
@@ -81,14 +122,20 @@ h1{font-size:19px;font-weight:650;margin:0;letter-spacing:.3px}
 }
 
 /* ---------- 电量圆环 ---------- */
-.hero{padding:24px 18px 18px}
+/* flex:1 让圆环卡占满中间剩余高度，整页正好一屏、不用上下划；
+   日志长按展开时自然撑开，仍可滚动 */
+.hero{
+  flex:1;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:24px 18px 18px;
+}
 .ring{
   width:208px;height:208px;border-radius:50%;
   margin:0 auto 16px;
   display:grid;place-items:center;
   /* conic-gradient 的 0deg 本来就在 12 点钟方向，再写 from -90deg 就跑到 9 点了 */
   background:conic-gradient(
-      var(--ringColor,#3b82f6) calc(var(--p) * 1%),
+      var(--ringColor,var(--blue)) calc(var(--p) * 1%),
       #25252c 0);
   transition:background .4s ease;
   position:relative;
@@ -192,7 +239,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 }
 .btn:active{transform:scale(.97)}
 .btn.primary{background:var(--blue);color:#fff}
-.btn.green{background:#2ea043;color:#fff}
+.btn.green{background:var(--green);color:#fff}
 .btn[disabled]{opacity:.45;pointer-events:none}
 
 /* ---------- 日志 ---------- */
@@ -217,9 +264,8 @@ pre#log{
   line-height:1.7;text-align:center;margin:6px 8px 0;
 }
 
-/* 滚动条 */
-::-webkit-scrollbar{width:3px;height:3px}
-::-webkit-scrollbar-thumb{background:#3a3a44;border-radius:2px}
+/* 隐藏滚动条（界面固定一屏，展开日志时仍可触摸滚动但无侧边条） */
+::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* 阈值数字输入框 */
 .thnum{
@@ -230,7 +276,7 @@ pre#log{
 }
 .thnum::-webkit-outer-spin-button,
 .thnum::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.thnum:focus{outline:1px solid #3b82f6}
+.thnum:focus{outline:1px solid var(--blue)}
 
 /* 阈值步进器：− 数字 + */
 .stepper{display:flex;align-items:center;gap:8px}
@@ -251,7 +297,7 @@ pre#log{
 }
 .thnum::-webkit-outer-spin-button,
 .thnum::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.thnum:focus{outline:1px solid #3b82f6}
+.thnum:focus{outline:1px solid var(--blue)}
 .thnum:disabled{opacity:.4}
 
 /* 校验完成后的反馈 toast：底部浮起，2 秒自动消失，不挡操作 */

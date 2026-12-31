@@ -27,6 +27,7 @@ mkdir -p "$DATA_DIR" 2>/dev/null
 QB=$SYS/sys/class/qcom-battery
 PS=$SYS/sys/class/power_supply
 SMART_CHG=$QB/smart_chg
+NIGHT_CHARGING=$QB/night_charging   # 独立停充通道（≥80% 生效，不触发 PPS 降档振荡）
 PD_VERIFIED=$QB/pd_verifed          # v1.9.2 公版 PPS 预置标志
 
 DEFAULT_CONF='ENABLED=1
@@ -257,6 +258,51 @@ write_bp() {
   echo "$1" > "$BPFILE" 2>/dev/null
 }
 
+# ---------------- 安全中心「快充加速通知」电量下限 ----------------
+# 该设置项在新版 HyperOS 被隐藏，但阈值仍存在安全中心自己的 remoteprovider
+# (shared_prefs/remote_provider_preferences.xml) 里，m7.g.m() 每次插电握手读它：
+#   当前电量 <= key_fast_charge_power_threshold 才弹「%dW快充加速」通知（默认 20）
+# 本模块用 root 走官方 content call 接口读写，不直接改 xml（避免内存缓存覆盖）。
+SC_URI='content://com.miui.securitycenter.remoteprovider'
+fast_th_get() {
+  # 先查键是否存在：不存在时返回 null（系统默认 20%），与显式设 20 区分
+  _c=$(content call --uri "$SC_URI" --method callPreference --arg CONTAIN_KEY \
+       --extra type:i:0 --extra key:s:key_fast_charge_power_threshold 2>/dev/null)
+  case "$_c" in *CONTAIN_KEY=false*) echo null; return ;; esac
+  _o=$(content call --uri "$SC_URI" --method callPreference --arg GET \
+       --extra type:i:0 --extra key:s:key_fast_charge_power_threshold \
+       --extra default:i:20 2>/dev/null)
+  case "$_o" in
+    *key_fast_charge_power_threshold=*)
+      _v=${_o##*=}; _v=${_v%%[!0-9]*}
+      case "$_v" in ''|*[!0-9]*) echo 20 ;; *) echo "$_v" ;; esac ;;
+    *) echo null ;;
+  esac
+}
+fast_th_set() {          # $1 = 10..100；同时确保通知开关为开
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$1" -ge 10 ] && [ "$1" -le 100 ] || return 1
+  content call --uri "$SC_URI" --method callPreference --arg SET \
+    --extra type:i:0 --extra key:s:key_fast_charge_power_threshold \
+    --extra value:i:"$1" >/dev/null 2>&1
+  fast_noti_set 1
+}
+fast_noti_get() {        # 1=通知开（默认），0=通知关
+  _c=$(content call --uri "$SC_URI" --method callPreference --arg CONTAIN_KEY \
+       --extra type:i:1 --extra key:s:key_fast_charge_noti_enabled 2>/dev/null)
+  case "$_c" in *CONTAIN_KEY=false*) echo 1; return ;; esac
+  _o=$(content call --uri "$SC_URI" --method callPreference --arg GET \
+       --extra type:i:1 --extra key:s:key_fast_charge_noti_enabled \
+       --extra default:b:true 2>/dev/null)
+  case "$_o" in *key_fast_charge_noti_enabled=false*) echo 0 ;; *) echo 1 ;; esac
+}
+fast_noti_set() {        # $1 = 0 关 / 1 开
+  [ "$1" = "0" ] && _v=false || _v=true
+  content call --uri "$SC_URI" --method callPreference --arg SET \
+    --extra type:i:1 --extra key:s:key_fast_charge_noti_enabled \
+    --extra value:b:"$_v" >/dev/null 2>&1
+}
+
 # 输出状态 KV 到 stdout（WebUI 的 status 直接用它，拿到的是实时值，不是旧文件）
 print_state() {
   echo "LEVEL=$LEVEL"
@@ -270,5 +316,7 @@ print_state() {
   echo "ENABLED=$ENABLED"
   echo "ON_CHARGER=$ONCH"
   echo "PD_VERIFIED=$(cat "$PD_VERIFIED" 2>/dev/null || echo 0)"
+  echo "SMART_CHG=$(rd "$SMART_CHG")"
+  echo "NIGHT_CHARGING=$(rd "$NIGHT_CHARGING")"
   return 0
 }
