@@ -58,3 +58,11 @@ rm -rf "$DATA/.fullwatch.lock" "$DATA/.fullwatch.out" 2>/dev/null
 # 统一交给 bg-ctl boot：ENABLED=0 时只恢复充电；ENABLED=1 时只写一次驱动节点。
 # 2.0.0 两种情况都不留常驻进程。
 MODDIR="$MODDIR" sh "$MODDIR/bin/bg-ctl.sh" boot >/dev/null 2>&1
+
+# 开机后充电驱动 / 安全中心还会再初始化，可能把刚写的 smart_chg 清零
+# （实测 22:46:59 写入 0x5a0003，一分钟后读回 0）。
+# 有限次延时校正，覆盖初始化窗口；总共约 75 秒，结束后完全退出，不留常驻进程。
+for _wait in 20 25 30; do
+  sleep "$_wait"
+  MODDIR="$MODDIR" sh "$MODDIR/bin/bg-ctl.sh" reassert >/dev/null 2>&1
+done
